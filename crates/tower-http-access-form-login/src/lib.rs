@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod remember_me;
+pub use remember_me::{NullRememberMeService, RememberMeService};
+
 mod error;
 pub use error::{FormLoginError, InvalidRedirectPath};
 
