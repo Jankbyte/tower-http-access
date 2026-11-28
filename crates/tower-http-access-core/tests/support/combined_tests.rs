@@ -396,6 +396,7 @@ async fn success_handler_runs_after_authorization_and_replaces_default_identity_
             handled.fetch_add(1, Ordering::SeqCst);
             parts.extensions.insert(CurrentUser(identity));
             parts.headers.insert("x-current-user", "set".parse().unwrap());
+            Box::pin(async { Ok(()) }) as futures_util::future::BoxFuture<'_, Result<(), AuthenticatorError>>
         },
     );
     let layer = SecurityLayer::new(
@@ -441,8 +442,10 @@ async fn success_handler_skips_anonymous_requests_and_all_security_rejections() 
                 calls: Arc::new(AtomicUsize::new(0)),
             }),
         )
-        .authentication_success_handler(|_: String, _: &mut Parts| {
+        .authentication_success_handler(|_: String, _: &mut Parts| async {
             panic!("success handler must only run for allowed authenticated requests");
+            #[allow(unreachable_code)]
+            Ok(())
         })
         .layer(Inner {
             ready: false,
@@ -450,5 +453,36 @@ async fn success_handler_skips_anonymous_requests_and_all_security_rejections() 
             fail: false,
         });
         assert_eq!(execute(&mut service, request()).await.unwrap().status(), status);
+    }
+}
+
+#[derive(Clone)]
+struct AsyncSuccessHook(bool);
+impl tower_http_access_core::security_layer::AuthenticationSuccessHandler<String> for AsyncSuccessHook {
+    fn on_success<'a>(&'a self, identity: String, parts: &'a mut Parts)
+        -> futures_util::future::BoxFuture<'a, Result<(), AuthenticatorError>> {
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            if self.0 {
+                return Err(AuthenticatorError::internal(std::io::Error::other("session save failed")));
+            }
+            parts.extensions.insert(Authenticated(identity));
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn async_success_hook_is_awaited_and_failure_skips_inner_service() {
+    for fail in [false, true] {
+        let mut service = SecurityLayer::authenticated(Authenticator { outcome: 1 })
+            .authentication_success_handler(AsyncSuccessHook(fail))
+            .layer(tower::service_fn(move |request: Request| async move {
+                assert!(!fail, "failed hook must not call inner service");
+                assert_eq!(request.extensions().get::<Authenticated<String>>().unwrap().0, "alex");
+                Ok::<_, std::convert::Infallible>(Response::new(Body::empty()))
+            }));
+        let response = execute(&mut service, request()).await.unwrap();
+        assert_eq!(response.status(), if fail { StatusCode::INTERNAL_SERVER_ERROR } else { StatusCode::OK });
     }
 }

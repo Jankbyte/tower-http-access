@@ -1,5 +1,5 @@
 //! Authentication and authorization in a single Tower service.
-use crate::authentication::Authenticated;
+use crate::authentication::{Authenticated, AuthenticatorError};
 #[cfg(feature = "authorizers")]
 use crate::authorization::AuthenticatedAuthorizationProvider;
 use crate::{
@@ -192,6 +192,7 @@ impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
     ///     AuthenticatedAuthorizationProvider::<String>::new(),
     /// ).authentication_success_handler(|identity: String, parts: &mut Parts| {
     ///     parts.extensions.insert(CurrentUser(identity));
+    ///     Box::pin(async { Ok::<(), AuthenticatorError>(()) })
     /// });
     /// ```
     pub fn authentication_success_handler<NewC>(
@@ -398,9 +399,15 @@ where
                 Ok(AuthorizationDecision::Allow) => {
                     let mut parts = parts;
                     if let Some(authentication) = authentication {
-                        components
+                        let result = components
                             .authentication_success_handler
-                            .on_success(authentication, &mut parts);
+                            .on_success(authentication, &mut parts)
+                            .await;
+                        if let Err(error) = result {
+                            return Ok(components
+                                .response_adapter
+                                .adapt(error.into_security_response()));
+                        }
                     }
                     inner.call(Request::from_parts(parts, body)).await
                 }
@@ -435,27 +442,41 @@ where
 /// service. Anonymous requests, authentication failures, and authorization denials
 /// or errors skip this handler. Authorization receives the original identity before
 /// any changes made here. Implementations may update headers, extensions, or shared
-/// application state synchronously; they must not perform blocking I/O.
+/// application state asynchronously; they must not perform blocking I/O.
+/// Failures stop processing and return the authentication error response.
 ///
 /// A custom handler replaces the default insertion of [`Authenticated<A>`]. It must
 /// insert that extension itself if downstream handlers still need the extractor.
 /// Configure it with [`crate::security_layer::SecurityLayer::authentication_success_handler`].
 pub trait AuthenticationSuccessHandler<A>: Send + Sync + 'static {
-    fn on_success(&self, authentication: A, parts: &mut Parts);
+    fn on_success<'a>(
+        &'a self,
+        authentication: A,
+        parts: &'a mut Parts,
+    ) -> BoxFuture<'a, Result<(), AuthenticatorError>>;
 }
 
-impl<A, F> AuthenticationSuccessHandler<A> for F
+impl<A, F, Fut> AuthenticationSuccessHandler<A> for F
 where
-    F: Fn(A, &mut Parts) + Send + Sync + 'static,
+    F: Fn(A, &mut Parts) -> Fut + Send + Sync + 'static,
+    Fut: std::future::Future<Output = Result<(), AuthenticatorError>> + Send + 'static,
 {
-    fn on_success(&self, authentication: A, parts: &mut Parts) {
-        self(authentication, parts);
+    fn on_success<'a>(
+        &'a self,
+        authentication: A,
+        parts: &'a mut Parts,
+    ) -> BoxFuture<'a, Result<(), AuthenticatorError>> {
+        Box::pin(self(authentication, parts))
     }
 }
 
 impl<A, H: AuthenticationSuccessHandler<A> + ?Sized> AuthenticationSuccessHandler<A> for Arc<H> {
-    fn on_success(&self, authentication: A, parts: &mut Parts) {
-        self.as_ref().on_success(authentication, parts);
+    fn on_success<'a>(
+        &'a self,
+        authentication: A,
+        parts: &'a mut Parts,
+    ) -> BoxFuture<'a, Result<(), AuthenticatorError>> {
+        self.as_ref().on_success(authentication, parts)
     }
 }
 
@@ -466,7 +487,12 @@ pub struct DefaultAuthenticationSuccessHandler;
 impl<A: Clone + Send + Sync + 'static> AuthenticationSuccessHandler<A>
     for DefaultAuthenticationSuccessHandler
 {
-    fn on_success(&self, authentication: A, parts: &mut Parts) {
+    fn on_success<'a>(
+        &'a self,
+        authentication: A,
+        parts: &'a mut Parts,
+    ) -> BoxFuture<'a, Result<(), AuthenticatorError>> {
         parts.extensions.insert(Authenticated(authentication));
+        Box::pin(async { Ok(()) })
     }
 }
