@@ -11,7 +11,6 @@ use http_body_util::{BodyExt, Limited};
 use http_request_matcher::PathPatternRequestMatcher;
 use http_request_matcher::RequestMatcher;
 use std::{
-    str::FromStr,
     sync::Arc,
     task::{Context, Poll},
 };
@@ -268,12 +267,17 @@ where
                 #[cfg(feature = "tracing")]
                 tracing::trace!(username = %credentials.username, "trying authenticate user");
 
-                let remember = bool::from_str(
-                    extract_field(&remember_field)
-                        .unwrap_or("false".to_owned())
-                        .as_str(),
-                )
-                .map_err(|_| FormLoginError::InvalidForm)?;
+                let mut remember_values = fields
+                    .iter()
+                    .filter(|(key, _)| key == remember_field.as_ref());
+                let remember = match remember_values.next().map(|(_, value)| value.as_str()) {
+                    None | Some("false") => false,
+                    Some("true" | "on") => true,
+                    Some(_) => return Err(FormLoginError::InvalidForm),
+                };
+                if remember_values.next().is_some() {
+                    return Err(FormLoginError::InvalidForm);
+                }
 
                 provider
                     .authenticate(&credentials)

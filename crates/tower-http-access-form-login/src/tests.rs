@@ -433,3 +433,48 @@ async fn redirect_failure_and_combined_handlers_work_with_form_login() {
         assert!(result.body().is_empty());
     }
 }
+
+#[tokio::test]
+async fn remember_checkbox_accepts_on_and_explicit_booleans() {
+    for body in [
+        "username=alice&password=p%2Bss+word",
+        "username=alice&password=p%2Bss+word&rememberme=on",
+        "username=alice&password=p%2Bss+word&rememberme=true",
+        "username=alice&password=p%2Bss+word&rememberme=false",
+    ] {
+        let response = run(
+            FormLoginLayer::new(Provider),
+            request(Method::POST, "/login", body),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn remember_duplicates_and_invalid_values_are_rejected_before_authentication() {
+    for body in [
+        "username=backend&password=x&rememberme=true&rememberme=false",
+        "username=backend&password=x&rememberme=on&rememberme=on",
+        "username=backend&password=x&rememberme=",
+        "username=backend&password=x&rememberme=yes",
+    ] {
+        // Provider returns a backend error if invoked for this username.
+        let response = run(
+            FormLoginLayer::new(Provider),
+            request(Method::POST, "/login", body),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    }
+    let response = run(
+        FormLoginLayer::new(Provider).remember_parameter("remember"),
+        request(
+            Method::POST,
+            "/login",
+            "username=backend&password=x&remember=on&remember=false",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
