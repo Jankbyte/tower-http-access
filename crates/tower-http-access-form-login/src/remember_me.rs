@@ -6,7 +6,11 @@ pub trait RememberMeService: Send + Sync {
     type Authentication;
     type Error: std::error::Error;
 
-    fn save<'a>(&'a self, request: &'a Parts) -> BoxFuture<'a, Result<(), Self::Error>>;
+    fn save<'a>(
+        &'a self,
+        request: &'a Parts,
+        authentication: &'a Self::Authentication,
+    ) -> BoxFuture<'a, Result<(), Self::Error>>;
 
     /// Load authentication.
     ///
@@ -25,11 +29,27 @@ pub trait RememberMeService: Send + Sync {
 /// Implementation of [`RememberMeService`] that do nothing: `save` just return `Ok(())` and `load` return `Ok(None)`.
 pub struct NullRememberMeService<A>(PhantomData<fn() -> A>);
 
+impl<A> Clone for NullRememberMeService<A> {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl<A> std::default::Default for NullRememberMeService<A> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
 impl<A> RememberMeService for NullRememberMeService<A> {
     type Authentication = A;
     type Error = Infallible;
 
-    fn save<'a>(&'a self, _: &'a Parts) -> BoxFuture<'a, Result<(), Self::Error>> {
+    fn save<'a>(
+        &'a self,
+        _: &'a Parts,
+        _: &'a Self::Authentication,
+    ) -> BoxFuture<'a, Result<(), Self::Error>> {
         Box::pin(async { Ok(()) })
     }
 
