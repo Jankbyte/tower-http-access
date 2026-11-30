@@ -1,7 +1,7 @@
 use super::base64::extract_credentials;
 use bytes::Bytes;
 use http::{StatusCode, header, request::Parts};
-use std::{error::Error, future::Future, pin::Pin};
+use std::{error::Error, future::Future, pin::Pin, sync::Arc};
 use tower_http_access_core::{
     SecurityResponse,
     authentication::AuthenticationEntryPoint,
@@ -66,17 +66,14 @@ use user_password_auth::UsernamePasswordAuthenticationProvider;
 ///
 #[derive(Clone)]
 pub struct BasicRequestAuthenticator<P> {
-    realm: String,
+    realm: Arc<String>,
     provider: P,
 }
 
 impl<P> BasicRequestAuthenticator<P> {
     /// Create a Basic authenticator with the realm `Default`.
     pub fn new(provider: P) -> Self {
-        Self {
-            provider,
-            realm: "Default".to_owned(),
-        }
+        Self::with_realm(provider, "Default")
     }
 
     /// Create a Basic authenticator with a custom realm for its `WWW-Authenticate` challenges.
@@ -84,7 +81,7 @@ impl<P> BasicRequestAuthenticator<P> {
     pub fn with_realm(provider: P, realm: impl Into<String>) -> Self {
         Self {
             provider,
-            realm: realm.into(),
+            realm: Arc::new(realm.into()),
         }
     }
 }
