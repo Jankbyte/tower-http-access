@@ -1,4 +1,9 @@
 //! Authentication and authorization in a single Tower service.
+//! # Arhitecture
+//!
+//! Mechanism of security layer looks like:
+#![doc = include_str!("../../../docs/security-layer-schema.svg")]
+
 use crate::authentication::{Authenticated, AuthenticatorError};
 #[cfg(feature = "authorizers")]
 use crate::authorization::AuthenticatedAuthorizationProvider;
@@ -171,12 +176,13 @@ where
 }
 
 impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
-    /// Choose how an authenticated identity is passed to downstream handlers.
+    /// Set handler that will be executed if and only if authorization result is success ([`Allow`]).
     ///
-    /// Runs synchronously after authorization allows an authenticated request. It is
-    /// skipped for anonymous or rejected requests and replaces the default insertion
-    /// of `Authenticated<A::Authentication>`. The handler is cloned for each service
-    /// and request; shared state can be captured through `Arc`.
+    /// As value must be set implementation of [`AuthenticationSuccessHandler`]. By default - [`DefaultAuthenticationSuccessHandler`].
+    ///
+    /// [`Allow`]: crate::authorization::AuthorizationDecision::Allow
+    ///
+    /// # Examples
     ///
     /// ```
     /// use http::request::Parts;
@@ -211,7 +217,11 @@ impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
         }
     }
 
-    /// Customize the response when authorization requires authentication.
+    /// The callback that will be executed if authentication was skipped (not applicable) but target request requires authentication.
+    ///
+    /// Must be implementation of [`AuthenticationEntryPoint`]. By default is [`DefaultAuthenticationEntryPoint`].
+    ///
+    /// [`AuthenticationEntryPoint`]: crate::authentication::AuthenticationEntryPoint
     pub fn authentication_entry_point<NewE>(
         self,
         authentication_entry_point: NewE,
@@ -230,29 +240,48 @@ impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
 
     /// Adapt all security-generated responses to the inner service's response body or protocol.
     ///
-    /// The adapter runs once for authentication failures, authentication-required denials,
-    /// permission denials, and authorization backend errors. Successful inner responses bypass it.
-    /// An adapter can translate HTTP failures to gRPC responses and supports body types that do
+    /// An adapter, for example, can translate HTTP failures to gRPC responses and supports body types that do
     /// not implement `From<bytes::Bytes>`. It is cloned for each service and request.
-    /// To serve requests, the adapter must implement `SecurityResponseAdapter<ResBody>` and be
-    /// `Clone + Send + Sync + 'static`.
+    /// To serve requests, the adapter must implement [`SecurityResponseAdapter`].
+    ///
+    /// # Examples
     ///
     /// ```
-    /// use tower_http_access_core::{security_layer::SecurityLayer, SecurityResponseAdapter};
-    /// use tower_http_access_core::authentication::{AuthenticationAttempt, AuthenticatorError};
-    /// use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
+    /// use http::{Response, StatusCode};
+    /// use tonic::Status;
+    /// use tower_http_access_core::{
+    ///    security_layer::SecurityLayer,
+    ///    authentication::{AuthenticatorError, AuthenticationAttempt},
+    ///    SecurityResponse, SecurityResponseAdapter,
+    /// };
     /// use http::request::Parts;
     ///
-    /// fn configure<B, R: SecurityResponseAdapter<B>>(adapter: R) {
-    ///     let authenticator = |_: &Parts| async {
-    ///         Ok::<_, AuthenticatorError>(AuthenticationAttempt::Authenticated("alex".to_owned()))
-    ///     };
-    ///     let layer = SecurityLayer::new(
-    ///         authenticator,
-    ///         AuthenticatedAuthorizationProvider::<String>::new(),
-    ///     ).response_adapter(adapter);
+    /// #[derive(Clone)]
+    /// struct TonicResponseAdapter;
+    ///
+    /// impl<B: Default> SecurityResponseAdapter<B> for TonicResponseAdapter {
+    ///    fn adapt(&self, response: SecurityResponse) -> Response<B> {
+    ///        let status = match response.status() {
+    ///            StatusCode::UNAUTHORIZED =>
+    ///                Status::unauthenticated("Authentication required"),
+    ///            StatusCode::FORBIDDEN =>
+    ///                Status::permission_denied("Access denied"),
+    ///            _ => Status::internal("Security middleware failed"),
+    ///        };
+    ///
+    ///        status.into_http()
+    ///    }
     /// }
+    ///
+    /// let layer = SecurityLayer::authenticated(|_: &Parts| async {
+    ///     Ok::<_, AuthenticatorError>(
+    ///         AuthenticationAttempt::Authenticated("alice".to_owned()),
+    ///     )
+    /// })
+    /// .response_adapter(TonicResponseAdapter);
     /// ```
+    ///
+    /// [`SecurityResponseAdapter`]: crate::SecurityResponseAdapter
     pub fn response_adapter<NewR>(self, adapter: NewR) -> SecurityLayer<A, P, H, E, NewR, C> {
         SecurityLayer {
             components: Components {
@@ -266,7 +295,66 @@ impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
         }
     }
 
-    /// Customize responses to insufficient permissions and authorizer errors.
+    /// The callback for processing authorization errors.
+    ///
+    /// Must be implementation of [`AuthorizationFailureHandler`]. By default [`DefaultAuthorizationFailureHandler`].
+    ///
+    /// [`AuthorizationFailureHandler`]: crate::authorization::AuthorizationFailureHandler
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tower_http_access_core::{
+    ///    security_layer::SecurityLayer,
+    ///    authentication::{AuthenticatorError, AuthenticationAttempt},
+    ///    SecurityResponse, SecurityResponseAdapter,
+    ///    authorization::{
+    ///        AuthorizationDenial, AuthorizationFailure, AuthorizationFailureHandler,
+    ///        DefaultAuthorizationFailureHandler,
+    ///    },
+    /// };
+    /// use axum::http::{StatusCode, header, request::Parts};
+    ///
+    ///
+    /// #[derive(Clone)]
+    /// pub(crate) struct HtmlAuthorizationFailureHandler;
+    ///
+    /// impl<E> AuthorizationFailureHandler<E> for HtmlAuthorizationFailureHandler {
+    ///     fn handle(&self, request: &Parts, failure: AuthorizationFailure<E>) -> SecurityResponse {
+    ///         match failure {
+    ///             AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
+    ///                 let mut response = SecurityResponse::new(
+    ///                     r#"<!DOCTYPE html>
+    /// <html lang="en">
+    ///   <head><meta charset="utf-8"><title>403 Forbidden</title></head>
+    ///   <body>
+    ///     <h1>403 Forbidden</h1>
+    ///     <p>You do not have permission to access this page.</p>
+    ///     <a href="/me">Back to your account</a>
+    ///   </body>
+    /// </html>"#
+    ///                         .into(),
+    ///                 );
+    ///                 *response.status_mut() = StatusCode::FORBIDDEN;
+    ///                 response.headers_mut().insert(
+    ///                     header::CONTENT_TYPE,
+    ///                     "text/html; charset=utf-8".parse().unwrap(),
+    ///                 );
+    ///                 response
+    ///             }
+    ///             other => DefaultAuthorizationFailureHandler.handle(request, other),
+    ///         }
+    ///     }
+    /// }
+    ///
+    /// let layer = SecurityLayer::authenticated(|_: &Parts| async {
+    ///     Ok::<_, AuthenticatorError>(
+    ///         AuthenticationAttempt::Authenticated("alice".to_owned()),
+    ///     )
+    /// })
+    /// .failure_handler(HtmlAuthorizationFailureHandler);
+    /// ```
+    ///
     pub fn failure_handler<NewH>(self, handler: NewH) -> SecurityLayer<A, P, NewH, E, R, C> {
         SecurityLayer {
             components: Components {

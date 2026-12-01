@@ -8,6 +8,7 @@ import Root from './Root';
 import LoginPage from './login/LoginPage';
 import NotesPage from './notes/NotesPage';
 import NotePage from './notes/NotePage';
+import NoteAdd from './notes/NoteAdd';
 import type NoteClient from './notes/NoteClient';
 import type AuthStore from './auth/AuthStore';
 import RequireAuth from './auth/RequireAuth';
@@ -49,6 +50,10 @@ export function createRouter(authStore: AuthStore, noteClient: NoteClient) {
             {
               path: 'notes',
               element: <NotesPage noteClient={noteClient} />
+            },
+            {
+              path: 'notes/new',
+              element: <NoteAdd noteClient={noteClient} />,
             },
             {
               path: 'notes/:id',

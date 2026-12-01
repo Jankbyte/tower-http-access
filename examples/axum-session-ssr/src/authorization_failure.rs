@@ -8,7 +8,7 @@ use tower_http_access_core::{
 };
 
 /// Renders permission denials as HTML and preserves default handling for other failures.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct HtmlAuthorizationFailureHandler;
 
 impl<E> AuthorizationFailureHandler<E> for HtmlAuthorizationFailureHandler {

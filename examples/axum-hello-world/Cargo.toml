@@ -1,0 +1,12 @@
+[package]
+name = "axum-hello-world"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+tower-http-access-core = { workspace = true, features = ["authorizers", "axum"] }
+tower-http-access-basic = { workspace = true, features = ["tracing"] }
+tower-http-access-authorizers = { workspace = true, features = ["request_matcher"] }
+tokio = { workspace = true, features = ["full"] }
+axum.workspace = true

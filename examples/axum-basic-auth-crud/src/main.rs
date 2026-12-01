@@ -39,6 +39,10 @@ const BIND_ADDRESS: &str = "127.0.0.1:3000";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn StdError + Send + Sync>> {
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .init();
+
     let request_auth = create_basic_authenticator().await;
 
     let authorizer = Arc::new(create_authorizer());
@@ -56,10 +60,6 @@ async fn main() -> Result<(), Box<dyn StdError + Send + Sync>> {
     ]);
 
     let notes_router = create_notes_router(notes_repo);
-
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .init();
 
     let app_router = Router::new()
         .route("/v1/auth/info", get(get_authenticated))
