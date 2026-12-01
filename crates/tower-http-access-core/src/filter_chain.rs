@@ -8,7 +8,14 @@
 //!
 //! A fallback is required: configure another stack, explicit pass-through, or denial.
 //!
-//! ```
+//! Illustration architecture:
+#![doc = include_str!("../../../docs/filter_chain-schema.svg")]
+//!
+//! This mechanism is simular to [tower::steer::Steer](https://docs.rs/tower/latest/tower/steer/struct.Steer.html),
+//! but uses custom mechanism for matching and did not find first ready service.
+//! # Examples
+//!
+//! ```rust
 //! use axum::{Router, routing::get};
 //! use tower_http_access_core::filter_chain::SecurityChainLayer;
 //! use tower_http_access_core::security_layer::SecurityLayer;
