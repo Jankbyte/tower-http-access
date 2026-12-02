@@ -63,20 +63,3 @@ mod combined {
         include!("support/combined_tests.rs");
     }
 }
-
-#[cfg(feature = "filter_chain")]
-mod filter_chain {
-    use bytes::Bytes;
-    use http::{Request, Response, StatusCode};
-    use std::{
-        sync::Arc,
-        task::{Context, Poll},
-    };
-    use tower::ServiceExt;
-    use tower_http_access_core::filter_chain::*;
-    use tower_layer::Layer;
-    use tower_service::Service;
-    mod tests {
-        include!("support/filter_chain_tests.rs");
-    }
-}

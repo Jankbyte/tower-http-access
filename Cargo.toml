@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/tower-request-chain",
     "crates/tower-http-access-authorizers",
     "crates/http-request-matcher",
     "crates/user-password-auth",
@@ -24,6 +25,7 @@ license = "MIT"
 repository = "https://github.com/Jankbyte/tower-http-access"
 
 [workspace.dependencies]
+tower-request-chain = { version = "0.0.1", path = "crates/tower-request-chain" }
 include_dir = "0.7"
 mime_guess = "2"
 http-request-matcher = { version = "0.0.2", path = "crates/http-request-matcher" }

@@ -1,0 +1,25 @@
+[package]
+name = "tower-request-chain"
+version = "0.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Select Tower HTTP middleware stacks using ordered request matchers"
+readme = "README.md"
+keywords = ["tower", "http", "middleware", "routing", "matcher"]
+categories = ["web-programming::http-server"]
+
+[dependencies]
+bytes.workspace = true
+futures-util = { workspace = true, features = ["alloc"] }
+http.workspace = true
+http-request-matcher.workspace = true
+tower = { workspace = true, features = ["util"] }
+tower-layer.workspace = true
+tower-service.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util", "timeout"] }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }

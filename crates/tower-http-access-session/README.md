@@ -185,10 +185,10 @@ rewritten. See the form-login example for Axum middleware placement.
 ## Browser flow selection
 
 Enable `browser_matcher` to use `BrowserRequestMatcher` with
-`SecurityChainLayer` (enable the core crate's `filter_chain` feature):
+`RequestChainLayer` from `tower-request-chain`:
 
 ```toml
-tower-http-access-core = { version = "0.0.1", features = ["filter_chain"] }
+tower-request-chain = "0.0.1"
 tower-http-access-session = { version = "0.0.1", features = ["browser_matcher"] }
 ```
 

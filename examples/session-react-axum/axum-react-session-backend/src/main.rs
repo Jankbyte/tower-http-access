@@ -18,11 +18,12 @@ use tower_http_access_authorizers::{
     authorities::AuthorityRuleExt, request::RequestAuthorizationProvider,
 };
 use tower_http_access_basic::BasicRequestAuthenticator;
-use tower_http_access_core::{filter_chain::SecurityChainLayer, security_layer::SecurityLayer};
+use tower_http_access_core::security_layer::SecurityLayer;
 use tower_http_access_session::{
     BrowserRequestMatcher,
     tower_sessions::{SessionRequestAuthenticator, SessionStoredIdentity},
 };
+use tower_request_chain::RequestChainLayer;
 use user_password_auth::{Authority, UserDetail};
 
 const BIND_ADDRESS: &str = "127.0.0.1:3001";
@@ -101,7 +102,7 @@ async fn main() -> Result<(), Box<dyn StdError + Send + Sync>> {
         http_request_matcher::PathPatternRequestMatcher::new("/v1/ui/{*path}")?,
     );
 
-    let filter_chain = SecurityChainLayer::builder()
+    let filter_chain = RequestChainLayer::builder()
         .chain(browser_matcher, browser_security_stack)
         .fallback(api_security_stack)
         .build()?;

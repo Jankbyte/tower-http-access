@@ -1,44 +1,6 @@
-//! Select one complete Tower middleware stack using ordered request matchers.
-//!
-//! The first matching chain is final, including errors and denials. Matchers inspect
-//! request parts before any selected middleware runs. Matching uses the URI visible
-//! here, so place this layer outside nested routers to match full application paths.
-//! Each stack wraps a clone of the same application service. Stacks may use different
-//! identity types but must have the same request, response, and error types.
-//!
-//! A fallback is required: configure another stack, explicit pass-through, or denial.
-//!
-//! Illustration architecture:
-#![doc = include_str!("../../../docs/filter_chain-schema.svg")]
-//!
-//! This mechanism is simular to [tower::steer::Steer](https://docs.rs/tower/latest/tower/steer/struct.Steer.html),
-//! but uses custom mechanism for matching and did not find first ready service.
-//! # Examples
-//!
-//! ```rust
-//! use axum::{Router, routing::get};
-//! use tower_http_access_core::filter_chain::SecurityChainLayer;
-//! use tower_http_access_core::security_layer::SecurityLayer;
-//! use tower_http_access_core::authentication::AuthenticationAttempt;
-//! use tower_http_access_core::authentication::AuthenticatorError;
-//! use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
-//! use http_request_matcher::PathPatternRequestMatcher;
-//!
-//! let authentication = |_: &http::request::Parts| async {
-//!     Ok::<_, AuthenticatorError>(AuthenticationAttempt::Authenticated("alice".to_owned()))
-//! };
-//! let security = SecurityChainLayer::builder()
-//!     .chain(PathPatternRequestMatcher::new("/private/{*rest}")?,
-//!         SecurityLayer::new(authentication, AuthenticatedAuthorizationProvider::<String>::new()))
-//!     .fallback_deny()
-//!     .build()?;
-//! let app: Router = Router::new()
-//!     .route("/private/hello", get(|| async { "hello" }))
-//!     .layer(security);
-//! # Ok::<(), Box<dyn std::error::Error>>(())
-//! ```
-//!
-//! The implementation inspired by [`FilterChainProxy`](https://docs.spring.io/spring-security/site/docs/current/api/org/springframework/security/web/FilterChainProxy.html) from Java based Spring Security framework.
+#![doc = include_str!("../README.md")]
+#![doc = include_str!("../docs/request-chain-schema.svg")]
+
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use http::{Request, Response, StatusCode};
@@ -57,13 +19,12 @@ type Factory<S, B, R, E> = dyn Fn(S) -> BoxService<B, R, E> + Send + Sync;
 type Chain<S, B, R, E> = (Arc<dyn RequestMatcher>, Box<Factory<S, B, R, E>>);
 
 /// An ordered collection of middleware stacks and an explicit fallback.
-/// Available with the `filter_chain` feature.
-pub struct SecurityChainLayer<S, B, R, E> {
+pub struct RequestChainLayer<S, B, R, E> {
     chains: Arc<[Chain<S, B, R, E>]>,
     fallback: Arc<Factory<S, B, R, E>>,
 }
 
-impl<S, B, R, E> Clone for SecurityChainLayer<S, B, R, E> {
+impl<S, B, R, E> Clone for RequestChainLayer<S, B, R, E> {
     fn clone(&self) -> Self {
         Self {
             chains: Arc::clone(&self.chains),
@@ -73,19 +34,23 @@ impl<S, B, R, E> Clone for SecurityChainLayer<S, B, R, E> {
 }
 
 /// Configures chains in declaration order. Call a fallback method before `build`.
-pub struct SecurityChainBuilder<S, B, R, E> {
+pub struct RequestChainBuilder<S, B, R, E> {
     chains: Vec<Chain<S, B, R, E>>,
     fallback: Option<Arc<Factory<S, B, R, E>>>,
 }
 
-/// Returned when no fallback was explicitly configured.
+/// Configuration errors encountered while building a request chain.
 #[derive(Debug, thiserror::Error)]
-#[error("configure a security chain fallback before building")]
-pub struct MissingSecurityChainFallback;
+#[non_exhaustive]
+pub enum BuildError {
+    /// No fallback stack or response was configured.
+    #[error("configure a request chain fallback before building")]
+    MissingFallback,
+}
 
-impl<S, B, R, E> SecurityChainLayer<S, B, R, E> {
-    pub fn builder() -> SecurityChainBuilder<S, B, R, E> {
-        SecurityChainBuilder {
+impl<S, B, R, E> RequestChainLayer<S, B, R, E> {
+    pub fn builder() -> RequestChainBuilder<S, B, R, E> {
+        RequestChainBuilder {
             chains: Vec::new(),
             fallback: None,
         }
@@ -102,7 +67,7 @@ where
     move |inner| BoxCloneSyncService::new(layer.layer(inner))
 }
 
-impl<S, B, R, E> SecurityChainBuilder<S, B, R, E> {
+impl<S, B, R, E> RequestChainBuilder<S, B, R, E> {
     /// Add a stack. Earlier matching stacks take precedence, regardless of specificity.
     /// Matchers must be fast and cannot depend on middleware inside their stack.
     pub fn chain<M, L>(mut self, matcher: M, layer: L) -> Self
@@ -157,19 +122,19 @@ impl<S, B, R, E> SecurityChainBuilder<S, B, R, E> {
         self
     }
 
-    pub fn build(self) -> Result<SecurityChainLayer<S, B, R, E>, MissingSecurityChainFallback> {
-        Ok(SecurityChainLayer {
+    pub fn build(self) -> Result<RequestChainLayer<S, B, R, E>, BuildError> {
+        Ok(RequestChainLayer {
             chains: self.chains.into(),
-            fallback: self.fallback.ok_or(MissingSecurityChainFallback)?,
+            fallback: self.fallback.ok_or(BuildError::MissingFallback)?,
         })
     }
 }
 
-impl<S: Clone, B, R, E> Layer<S> for SecurityChainLayer<S, B, R, E> {
-    type Service = SecurityChainService<B, R, E>;
+impl<S: Clone, B, R, E> Layer<S> for RequestChainLayer<S, B, R, E> {
+    type Service = RequestChainService<B, R, E>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        SecurityChainService {
+        RequestChainService {
             chains: self
                 .chains
                 .iter()
@@ -187,12 +152,14 @@ impl<S: Clone, B, R, E> Layer<S> for SecurityChainLayer<S, B, R, E> {
 /// This does not reserve capacity before accepting a request: put a concurrency
 /// limit outside this layer when admission backpressure is required. Service clones
 /// must preserve shared resources such as queues and concurrency limits.
-pub struct SecurityChainService<B, R, E> {
+///
+/// When request is coming, it have *O(n)* complexity to dispatch request, where *N* is count of chains.
+pub struct RequestChainService<B, R, E> {
     chains: Arc<[ServiceChain<B, R, E>]>,
     fallback: BoxService<B, R, E>,
 }
 
-impl<B, R, E> Clone for SecurityChainService<B, R, E> {
+impl<B, R, E> Clone for RequestChainService<B, R, E> {
     fn clone(&self) -> Self {
         Self {
             chains: Arc::clone(&self.chains),
@@ -201,7 +168,7 @@ impl<B, R, E> Clone for SecurityChainService<B, R, E> {
     }
 }
 
-impl<B, R, E> Service<Request<B>> for SecurityChainService<B, R, E>
+impl<B, R, E> Service<Request<B>> for RequestChainService<B, R, E>
 where
     B: Send + 'static,
     R: 'static,

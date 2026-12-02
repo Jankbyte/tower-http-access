@@ -1,9 +1,18 @@
-use super::*;
+use bytes::Bytes;
+use http::{Request, Response, StatusCode};
 use http_request_matcher::PathPatternRequestMatcher;
 use std::{
     future::{Ready, ready},
     sync::atomic::{AtomicUsize, Ordering},
 };
+use std::{
+    sync::Arc,
+    task::{Context, Poll},
+};
+use tower::ServiceExt;
+use tower_layer::Layer;
+use tower_request_chain::*;
+use tower_service::Service;
 
 #[derive(Clone)]
 struct App(Arc<AtomicUsize>);
@@ -90,7 +99,7 @@ async fn first_match_is_final_for_denials_and_errors() {
         let calls = Arc::new(AtomicUsize::new(0));
         let polls = Arc::new(AtomicUsize::new(0));
         let later_polls = Arc::new(AtomicUsize::new(0));
-        let layer = SecurityChainLayer::builder()
+        let layer = RequestChainLayer::builder()
             .chain(
                 matcher("/api/{*rest}"),
                 ProbeLayer {
@@ -126,7 +135,7 @@ async fn first_match_is_final_for_denials_and_errors() {
 async fn only_selected_chain_is_polled_and_request_is_preserved() {
     let polls = Arc::new(AtomicUsize::new(0));
     let calls = Arc::new(AtomicUsize::new(0));
-    let layer = SecurityChainLayer::builder()
+    let layer = RequestChainLayer::builder()
         .chain(
             matcher("/blocked"),
             ProbeLayer {
@@ -163,7 +172,7 @@ async fn service_clones_keep_non_clone_matchers_alive_after_layer_is_dropped() {
 
     let drops = Arc::new(AtomicUsize::new(0));
     let calls = Arc::new(AtomicUsize::new(0));
-    let layer = SecurityChainLayer::builder()
+    let layer = RequestChainLayer::builder()
         .chain(Matcher(Arc::clone(&drops)), tower_layer::Identity::new())
         .fallback_deny()
         .build()
@@ -185,13 +194,12 @@ async fn service_clones_keep_non_clone_matchers_alive_after_layer_is_dropped() {
 
 #[tokio::test]
 async fn explicit_fallbacks() {
-    assert!(
-        SecurityChainLayer::<App, Bytes, Bytes, &'static str>::builder()
-            .build()
-            .is_err()
-    );
+    assert!(matches!(
+        RequestChainLayer::<App, Bytes, Bytes, &'static str>::builder().build(),
+        Err(BuildError::MissingFallback)
+    ));
     let calls = Arc::new(AtomicUsize::new(0));
-    let deny = SecurityChainLayer::<App, Bytes, Bytes, &'static str>::builder()
+    let deny = RequestChainLayer::<App, Bytes, Bytes, &'static str>::builder()
         .fallback_deny()
         .build()
         .unwrap();
@@ -205,7 +213,7 @@ async fn explicit_fallbacks() {
     );
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let polls = Arc::new(AtomicUsize::new(0));
-    let custom = SecurityChainLayer::builder()
+    let custom = RequestChainLayer::builder()
         .fallback(ProbeLayer {
             mode: Mode::Deny,
             polls,
@@ -221,60 +229,4 @@ async fn explicit_fallbacks() {
             .status(),
         StatusCode::UNAUTHORIZED
     );
-}
-
-#[cfg(feature = "axum")]
-#[tokio::test]
-async fn different_identity_types_work_with_axum_and_service_builder() {
-    use tower_http_access_core::security_layer::SecurityLayer;
-    use crate::authentication::Authenticated;
-    use crate::authentication::AuthenticationAttempt;
-    use crate::authentication::AuthenticatorError;
-    use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
-    use axum::{Router, body::Body, routing::get};
-    let strings = |_: &http::request::Parts| async {
-        Ok::<_, AuthenticatorError>(AuthenticationAttempt::Authenticated("alice".to_owned()))
-    };
-    let numbers = |_: &http::request::Parts| async {
-        Ok::<_, AuthenticatorError>(AuthenticationAttempt::Authenticated(42_u32))
-    };
-    let layer = SecurityChainLayer::builder()
-        .chain(
-            matcher("/string"),
-            SecurityLayer::new(strings, AuthenticatedAuthorizationProvider::<String>::new()),
-        )
-        .chain(
-            matcher("/number"),
-            tower::ServiceBuilder::new().layer(SecurityLayer::new(
-                numbers,
-                AuthenticatedAuthorizationProvider::<u32>::new(),
-            )),
-        )
-        .fallback_deny()
-        .build()
-        .unwrap();
-    let app: Router = Router::new()
-        .route(
-            "/string",
-            get(|Authenticated(name): Authenticated<String>| async move { name }),
-        )
-        .route(
-            "/number",
-            get(|Authenticated(id): Authenticated<u32>| async move { id.to_string() }),
-        )
-        .layer(layer);
-    for (path, expected) in [("/string", "alice"), ("/number", "42")] {
-        let response = app
-            .clone()
-            .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(
-            axum::body::to_bytes(response.into_body(), 1024)
-                .await
-                .unwrap(),
-            expected
-        );
-    }
 }
