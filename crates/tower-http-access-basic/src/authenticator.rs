@@ -37,7 +37,7 @@ use user_password_auth::UsernamePasswordAuthenticationProvider;
 /// # mod example {
 /// use argon2::Argon2;
 /// use tower_http_access_basic::BasicRequestAuthenticator;
-/// use user_password_auth::{Authority, AsyncStringPasswordManager, InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider};
+/// use user_password_auth::{user_detail::{Authority, InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider}, password::{AsyncStringPasswordManager}};
 /// use std::num::NonZeroUsize;
 /// use tokio::runtime::Handle;
 ///

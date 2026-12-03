@@ -2,9 +2,12 @@ use argon2::Argon2;
 use std::num::NonZeroUsize;
 use tokio::runtime::Handle;
 use user_password_auth::{
-    AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager, Authority, Credentials,
-    InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider, UserDetailService,
-    UsernamePasswordAuthenticationProvider,
+    Credentials, UsernamePasswordAuthenticationProvider,
+    password::{AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager},
+    user_detail::{
+        Authority, InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider,
+        UserDetailService,
+    },
 };
 
 #[tokio::main(flavor = "current_thread")]

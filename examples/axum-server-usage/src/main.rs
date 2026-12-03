@@ -21,9 +21,12 @@ use tower_http_access_core::{
     security_layer::SecurityLayer,
 };
 use user_password_auth::{
-    AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager, Authority,
-    InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider, UserDetailService,
     UsernamePasswordAuthenticationProvider,
+    password::{AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager},
+    user_detail::{
+        Authority, InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider,
+        UserDetailService,
+    },
 };
 
 const BIND_ADDRESS: &str = "127.0.0.1:3000";

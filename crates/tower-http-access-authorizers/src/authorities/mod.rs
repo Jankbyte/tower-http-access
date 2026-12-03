@@ -1,6 +1,6 @@
 //! Reusable authority checks and optional request-builder extensions.
 //!
-//! With `request_matcher`, import `AuthorityRuleExt` to add authority policies
+//! With `req-auth-provider`, import `AuthorityRuleExt` to add authority policies
 //! to a selected request rule.
 
 mod providers;
@@ -9,7 +9,7 @@ pub use providers::{
     AuthorityAuthorizationProvider, HasAuthorities,
 };
 
-#[cfg(feature = "request_matcher")]
+#[cfg(feature = "req-auth-provider")]
 mod request;
-#[cfg(feature = "request_matcher")]
+#[cfg(feature = "req-auth-provider")]
 pub use request::AuthorityRuleExt;

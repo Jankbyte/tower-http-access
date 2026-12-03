@@ -27,7 +27,7 @@ use tower_http_access_session::{
     },
 };
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
-use user_password_auth::UserDetail;
+use user_password_auth::user_detail::UserDetail;
 use users::create_up_provider;
 
 const BIND_ADDRESS: &str = "127.0.0.1:3000";

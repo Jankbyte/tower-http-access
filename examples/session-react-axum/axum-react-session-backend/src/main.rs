@@ -24,7 +24,7 @@ use tower_http_access_session::{
     tower_sessions::{SessionRequestAuthenticator, SessionStoredIdentity},
 };
 use tower_request_chain::RequestChainLayer;
-use user_password_auth::{Authority, UserDetail};
+use user_password_auth::user_detail::{Authority, UserDetail};
 
 const BIND_ADDRESS: &str = "127.0.0.1:3001";
 const AUTH_SESSION_KEY: &str = "auth";

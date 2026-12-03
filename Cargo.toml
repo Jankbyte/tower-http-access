@@ -11,8 +11,7 @@ members = [
     "examples/axum-basic-auth-crud",
     "examples/axum-server-usage",
     "examples/axum-session-ssr",
-    "examples/session-react-axum/axum-react-session-backend",
-    "examples/axum-hello-world"
+    "examples/session-react-axum/axum-react-session-backend"
 ]
 
 resolver = "3"
@@ -34,7 +33,7 @@ tower-http-access-authorizers = { version = "0.0.1", path = "crates/tower-http-a
 tower-http-access-basic = { version = "0.0.1", path = "crates/tower-http-access-basic" }
 tower-http-access-form-login = { version = "0.0.1", path = "crates/tower-http-access-form-login" }
 tower-http-access-session = { version = "0.0.1", path = "crates/tower-http-access-session" }
-user-password-auth = { version = "0.0.2", path = "crates/user-password-auth" }
+user-password-auth = { version = "0.0.3", path = "crates/user-password-auth" }
 
 tonic = "0.14"
 criterion = "0.7"

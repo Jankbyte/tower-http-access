@@ -1,6 +1,10 @@
+//! User details, user-loading services, and password-based authentication providers.
+//!
+//! Available with the `user_details` feature.
+
 use super::{
-    AsyncPasswordError, AsyncPasswordHasher, AsyncPasswordVerifier, Credentials,
-    UsernamePasswordAuthenticationProvider,
+    Credentials, UsernamePasswordAuthenticationProvider,
+    password::{AsyncPasswordError, AsyncPasswordHasher, AsyncPasswordVerifier},
 };
 use futures_util::future::BoxFuture;
 use std::collections::HashMap;
@@ -31,7 +35,7 @@ pub struct UserDetail {
     pub username: String,
     /// Hashed password by some algorithm (see [`AsyncPasswordHasher`])
     ///
-    /// [`AsyncPasswordHasher`]: crate::AsyncPasswordHasher
+    /// [`AsyncPasswordHasher`]: crate::password::AsyncPasswordHasher
     pub hashed_password: String,
     /// Roles, permissions, and other authorities granted to the user.
     pub authorities: Vec<Authority>,
@@ -75,7 +79,7 @@ pub trait UserDetailService: Send + Sync {
 /// ```no_run
 /// # mod example {
 /// use argon2::Argon2;
-/// use user_password_auth::{Authority, AsyncStringPasswordManager, InMemoryUserDetailService, UserDetail};
+/// use user_password_auth::{user_detail::{Authority, InMemoryUserDetailService, UserDetail}, password::{AsyncStringPasswordManager}};
 /// use std::num::NonZeroUsize;
 /// use tokio::runtime::Handle;
 ///

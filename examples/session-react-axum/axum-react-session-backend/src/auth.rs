@@ -12,7 +12,10 @@ use tower::{Layer, service_fn};
 use tower_http_access_core::authentication::Authenticated;
 use tower_http_access_form_login::{DefaultFailureHandler, DefaultSuccessHandler, FormLoginLayer};
 use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
-use user_password_auth::{Authority, UserDetail, UsernamePasswordAuthenticationProvider};
+use user_password_auth::{
+    UsernamePasswordAuthenticationProvider,
+    user_detail::{Authority, UserDetail},
+};
 
 pub(crate) const LOGIN_PATH: &str = "/v1/ui/auth/login";
 pub(crate) const ME_PATH: &str = "/v1/ui/auth/me";

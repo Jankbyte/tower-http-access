@@ -1,3 +1,7 @@
+//! Password hashing, verification, and concurrency controls.
+//!
+//! Available with the `password` feature.
+
 use std::{future::Future, num::NonZeroUsize, pin::Pin, sync::Arc, time::Duration};
 
 use password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
@@ -100,7 +104,7 @@ pub trait AsyncPasswordVerifier: Send + Sync {
 /// ```no_run
 /// # mod example {
 /// use argon2::{Algorithm, Argon2, Params, Version};
-/// use user_password_auth::AsyncStringPasswordManager;
+/// use user_password_auth::password::AsyncStringPasswordManager;
 /// use std::{error::Error, num::NonZeroUsize, thread};
 /// use tokio::runtime::Handle;
 ///
@@ -179,7 +183,7 @@ impl<H> AsyncStringPasswordManager<H> {
 /// # Example
 ///
 /// ```rust
-/// use user_password_auth::{
+/// use user_password_auth::password::{
 ///     AsyncPasswordHasher,
 ///     PlainHashPasswordManager,
 ///     AsyncPasswordVerifier

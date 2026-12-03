@@ -131,17 +131,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "axum-hello-world"
-version = "0.0.1"
-dependencies = [
- "axum",
- "tokio",
- "tower-http-access-authorizers",
- "tower-http-access-basic",
- "tower-http-access-core",
-]
-
-[[package]]
 name = "axum-react-session-backend"
 version = "0.0.1"
 dependencies = [
@@ -1765,7 +1754,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "user-password-auth"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "argon2",
  "futures-util",

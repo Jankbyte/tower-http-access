@@ -8,7 +8,7 @@
 //! Authentication-only, permit, deny, and custom rules require no authority trait. Authority
 //! methods come from `authorities::AuthorityRuleExt` and require `HasAuthorities`
 //! on the identity and the `authorities` feature. This module needs only the
-//! `request_matcher` feature, independently of the Basic authentication crate.
+//! `req-auth-provider` feature, independently of the Basic authentication crate.
 //!
 //! ```
 //! use tower_http_access_authorizers::request::RequestAuthorizationProvider;

@@ -1,5 +1,5 @@
 use tower_http_access_authorizers::authorities::HasAuthorities;
-use user_password_auth::{Authority, UserDetail};
+use user_password_auth::user_detail::{Authority, UserDetail};
 
 #[derive(Clone)]
 pub(crate) struct Principal(pub(crate) UserDetail);

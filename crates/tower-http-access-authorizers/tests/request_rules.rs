@@ -1,4 +1,4 @@
-#![cfg(feature = "request_matcher")]
+#![cfg(feature = "req-auth-provider")]
 
 use http::Request;
 use tower_http_access_authorizers::request::RequestAuthorizationProvider;

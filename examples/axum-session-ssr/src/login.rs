@@ -11,7 +11,7 @@ use tower_http_access_core::authentication::Authenticated;
 use tower_http_access_form_login::{FormLoginLayer, RedirectFormLoginHandler};
 use tower_http_access_session::csrf::CsrfToken;
 use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
-use user_password_auth::{UserDetail, UsernamePasswordAuthenticationProvider};
+use user_password_auth::{UsernamePasswordAuthenticationProvider, user_detail::UserDetail};
 
 pub(crate) const LOGIN_PAGE_PATH: &str = "/auth/login";
 

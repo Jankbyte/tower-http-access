@@ -2,9 +2,11 @@ use argon2::Argon2;
 use std::num::NonZeroUsize;
 use tokio::runtime::Handle;
 use user_password_auth::{
-    AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager,
-    InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider, UserDetailService,
     UsernamePasswordAuthenticationProvider,
+    password::{AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager},
+    user_detail::{
+        InMemoryUserDetailService, UserDetail, UserDetailAuthenticationProvider, UserDetailService,
+    },
 };
 
 pub(crate) async fn create_up_provider(

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tower_http_access_core::authentication::Authenticated;
-use user_password_auth::Authority;
+use user_password_auth::user_detail::Authority;
 
 pub(crate) mod permissions {
     pub const CREATE_OWN_NOTE: &str = "CreateOwnNote";

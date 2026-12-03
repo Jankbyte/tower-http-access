@@ -8,7 +8,7 @@ publish = false
 tower-http-access-core = { workspace = true, features = ["authorizers", "axum"] }
 tower-http-access-basic = { workspace = true, features = ["tracing"] }
 user-password-auth = { workspace = true, features = ["tracing", "user_details"] }
-tower-http-access-authorizers = { workspace = true, features = ["authorities", "request_matcher"] }
+tower-http-access-authorizers = { workspace = true, features = ["authorities", "req-auth-provider"] }
 
 http.workspace = true
 tower.workspace = true

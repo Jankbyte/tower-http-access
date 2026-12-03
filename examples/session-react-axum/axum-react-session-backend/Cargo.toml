@@ -14,7 +14,7 @@ http-request-matcher.workspace = true
 tower-http-access-basic = { workspace = true, features = ["tracing"] }
 tower-http-access-form-login = { workspace = true, features = ["tracing"] }
 tower-http-access-core = { workspace = true, features = ["authorizers", "axum", "tracing"] }
-tower-http-access-authorizers = { workspace = true, features = ["authorities", "request_matcher"] }
+tower-http-access-authorizers = { workspace = true, features = ["authorities", "req-auth-provider"] }
 tower-http-access-session = {workspace = true, features = ["form_login", "tower_sessions", "csrf", "tracing", "browser_matcher" ] }
 user-password-auth = { workspace = true, features = ["tracing", "user_details", "serde"] }
 tokio = { workspace = true, features = ["full"] }

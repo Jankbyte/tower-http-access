@@ -7,7 +7,9 @@
 use argon2::Argon2;
 use std::num::NonZeroUsize;
 use tokio::runtime::Handle;
-use user_password_auth::{AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager};
+use user_password_auth::password::{
+    AsyncPasswordHasher, AsyncPasswordVerifier, AsyncStringPasswordManager,
+};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

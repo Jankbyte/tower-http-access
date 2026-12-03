@@ -8,7 +8,7 @@ use tower_http_access_core::authorization::denied;
 /// An application identity whose authorities can be checked by authorization policies.
 ///
 /// Implement this trait for your own identity type. To use an external identity such
-/// as `user_password_auth::UserDetail`, wrap it in a local newtype and adapt the
+/// as `user_password_auth::user_detail::UserDetail`, wrap it in a local newtype and adapt the
 /// authenticator with `RequestAuthenticatorExt::map`.
 pub trait HasAuthorities {
     /// Check an exact authority name, without adding a prefix.

@@ -3,7 +3,7 @@
 pub mod all;
 #[cfg(feature = "authorities")]
 pub mod authorities;
-#[cfg(feature = "request_matcher")]
+#[cfg(feature = "req-auth-provider")]
 pub mod request;
 
 #[cfg(all(test, feature = "authorities"))]
