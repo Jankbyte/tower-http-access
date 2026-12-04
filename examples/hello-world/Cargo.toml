@@ -1,0 +1,13 @@
+[package]
+name = "hello-world"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+tokio = { workspace = true, features = ["full"] }
+tower-http-access-core = { workspace = true, features = ["authorizers", "axum"] }
+user-password-auth = { workspace = true, features = ["tracing"] }
+tower-http-access-basic = { workspace = true, features = ["tracing"] }
+tower-http-access-authorizers = { workspace = true, features = ["req-auth-provider"] }
+axum.workspace = true
