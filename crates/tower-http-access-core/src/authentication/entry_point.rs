@@ -54,11 +54,6 @@ where
     }
 }
 
-#[cfg(feature = "request_matcher")]
-pub use super::delegating::{
-    DelegatingAuthenticationEntryPoint, DelegatingAuthenticationEntryPointBuilder,
-};
-
 #[cfg(test)]
 mod borrowed_tests {
     use super::*;

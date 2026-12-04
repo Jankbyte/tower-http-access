@@ -1,23 +1,18 @@
 # Tower HTTP Access - Core
 The core abstractions of `tower-http-access`.
 
-For request-based middleware stack selection, use the separate
-[`tower-request-chain`](https://docs.rs/tower-request-chain) crate.
-
 # Features
 
 | Name              | Description                                                                                                                     |
 |-------------------|---------------------------------------------------------------------------------------------------------------------------------|
 | `authorizers`     | Enable base authorization providers (like [`AnonymousAuthorizationProvider`], [`AuthenticatedAuthorizationProvider`] and e.g.). |
-| `tracing`         | Ebable tracing.                                                                                                                 |
+| `tracing`         | Enable tracing.                                                                                                                 |
 | `axum`            | Enable abstractions for deserialize [`Authenticated`] with `FromRequestParts`.                                                  |
-| `request_matcher` | Enable [`DelegatingAuthenticationEntryPoint`].                                                                                  |
 
 
 [`AuthenticatedAuthorizationProvider`]: crate::authorization::AuthenticatedAuthorizationProvider
 [`AnonymousAuthorizationProvider`]: crate::authorization::AnonymousAuthorizationProvider
 [`Authenticated`]: crate::authentication::Authenticated
-[`DelegatingAuthenticationEntryPoint`]: crate::authentication::DelegatingAuthenticationEntryPoint
 
 # Main abstractions
 

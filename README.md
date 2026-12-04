@@ -2,7 +2,7 @@
   <h3>🦀 Tower HTTP Access</h3>
 </div>
 
-Composable HTTP authentication and authorization middleware for Tower + Hyper, with optional Axum integration.
+Composable HTTP authentication and authorization middleware for Tower + Hyper.
 
 **Early-stage and experimental. Expect breaking changes.**
 

@@ -539,7 +539,6 @@ async fn custom_denial_uses_combined_response_adapter_once() {
     assert_eq!(response.into_body().0, "office network required");
 }
 
-#[cfg(feature = "request_matcher")]
 #[tokio::test]
 async fn request_rule_preserves_custom_denial_without_falling_through() {
     let provider =

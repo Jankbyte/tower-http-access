@@ -18,10 +18,3 @@ mod axum;
 
 pub mod entry_point;
 pub use entry_point::{AuthenticationEntryPoint, DefaultAuthenticationEntryPoint};
-
-#[cfg(feature = "request_matcher")]
-mod delegating;
-#[cfg(feature = "request_matcher")]
-pub use delegating::{
-    DelegatingAuthenticationEntryPoint, DelegatingAuthenticationEntryPointBuilder,
-};
