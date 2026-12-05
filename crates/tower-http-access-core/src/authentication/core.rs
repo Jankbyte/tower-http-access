@@ -68,12 +68,12 @@ pub enum Reason {
 }
 
 /// Authentication failure with an optional custom response.
+///
+/// The error produces by [`RequestAuthenticator::authenticate`], when authentication failed.
 #[derive(Debug)]
 pub struct AuthenticatorError {
-    /// The reason of occurred error.
-    pub reason: Reason,
-    /// Custom response sent instead of the default response for [`Self::reason`].
-    pub response: Option<SecurityResponse>,
+    reason: Reason,
+    response: Option<SecurityResponse>,
 }
 
 impl std::fmt::Display for AuthenticatorError {
@@ -103,6 +103,7 @@ impl AuthenticatorError {
         }
     }
 
+    /// Create error from another unexpected error.
     pub fn internal<T>(error: T) -> Self
     where
         T: Error + Send + Sync + 'static,
@@ -113,7 +114,41 @@ impl AuthenticatorError {
         }
     }
 
+    /// Get failed reason.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tower_http_access_core::authentication::{Reason, AuthenticatorError};
+    /// let error = AuthenticatorError::invalid_credentials();
+    /// match error.reason() {
+    ///     Reason::WrongCredentials => (),
+    ///     _ => panic!("Never happens")   
+    /// }
+    /// ```
+    pub fn reason(&self) -> &Reason {
+        &self.reason
+    }
+
     /// Create an authentication error with a custom response.
+    ///
+    /// When you create error with this function, reason will be used only as part of error description (for logging and e.g.).
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tower_http_access_core::{SecurityResponse, authentication::{Reason, AuthenticatorError}};
+    /// use bytes::Bytes;
+    /// use http::StatusCode;
+    ///
+    /// let response: SecurityResponse = http::Response::builder()
+    ///     .status(StatusCode::UNAUTHORIZED)
+    ///     .header("content-type", "application/json")
+    ///     .body(Bytes::from_static(b"{\"error\":\"Wrong credentials\"}"))
+    ///     .unwrap();
+    ///
+    /// let _ = AuthenticatorError::with_response(Reason::WrongCredentials, response);
+    /// ```
     pub fn with_response(reason: Reason, response: SecurityResponse) -> Self {
         Self {
             reason,
@@ -121,8 +156,10 @@ impl AuthenticatorError {
         }
     }
 
-    /// Use the custom response, or return HTTP 401 for wrong credentials and 500 for backend errors.
-    /// The response body is buffered bytes; the middleware adapts it to the framework's body type.
+    /// Convert error into HTTP-response.
+    ///
+    /// Behavior of converting: if it has custom [`SecurityResponse`] (was created with [`Self::with_response`]), so it will be used as response.
+    /// Otherwise, it produces *401* if reason is [`Reason::WrongCredentials`] or *500* if reason is [`Reason::Internal`].
     pub fn into_security_response(self) -> SecurityResponse {
         self.response.unwrap_or_else(|| {
             empty_response(match self.reason {
@@ -175,12 +212,9 @@ pub type AuthenticationResult<A> = Result<AuthenticationAttempt<A>, Authenticato
 ///
 /// # Restrictions
 ///
-/// * Authenticators do not read the request body. For form login, use the
-///   `tower-http-access-form-login` crate or an application-defined login endpoint.
+/// Authenticators do not read the request body. For form login, use the
+/// `tower-http-access-form-login` crate or an application-defined login endpoint.
 ///
-/// Request metadata is borrowed immutably. Use separate middleware before
-/// authentication to enrich headers or extensions; return the identity through
-/// [`AuthenticationAttempt`] rather than inserting it into extensions.
 pub trait RequestAuthenticator: Send + Sync {
     /// The result of success authentication.
     ///
@@ -207,8 +241,32 @@ impl<A: RequestAuthenticator + ?Sized> RequestAuthenticator for Arc<A> {
     }
 }
 
-/// Convert type of authentication to another type.
+/// Extensions for authenticator.
 pub trait RequestAuthenticatorExt: RequestAuthenticator + Sized {
+    /// Convert one authentication type into another type.
+    ///
+    /// It may be useful for situations, when authenticator has different type than you need.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tower_http_access_core::{
+    ///    authentication::{
+    ///        AuthenticationAttempt, RequestAuthenticator, RequestAuthenticatorExt
+    ///    }
+    /// };
+    /// use http::request::Parts;
+    ///
+    /// let authenticator = |_: &Parts| {
+    ///    Box::pin(async {
+    ///        Ok::<AuthenticationAttempt<String>, _>(AuthenticationAttempt::Authenticated("Alex".to_owned()))
+    ///    })
+    /// };
+    ///
+    /// struct User(String);
+    ///
+    /// let mapped_authenticator = authenticator.map(|username: String| User(username));
+    /// ```
     fn map<F, A>(self, mapper: F) -> MapAuthentication<Self, F>
     where
         F: Fn(Self::Authentication) -> A,

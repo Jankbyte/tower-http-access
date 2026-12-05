@@ -10,6 +10,30 @@ use tower_http_access_core::authorization::denied;
 /// Implement this trait for your own identity type. To use an external identity such
 /// as `user_password_auth::user_detail::UserDetail`, wrap it in a local newtype and adapt the
 /// authenticator with `RequestAuthenticatorExt::map`.
+///
+/// # Examples
+///
+/// Next example demostrates, how to implement this trait for target entity with authorities/roles/permissions:
+///
+/// ```rust
+/// use tower_http_access_authorizers::authorities::HasAuthorities;
+///
+/// struct User {
+///    authorities: Vec<String>
+/// }
+///
+/// impl HasAuthorities for User {
+///     fn has_authority(&self, authority: &str) -> bool {
+///         self.authorities.iter()
+///             .any(|user_authority| user_authority == authority)
+///     }
+/// }
+///
+/// let user = User {authorities: vec!("Read".to_owned(), "Write".to_owned())};
+/// assert!(user.has_authority("Read"));
+/// assert!(user.has_authority("Write"));
+/// assert!(!user.has_authority("Delete"));
+/// ```
 pub trait HasAuthorities {
     /// Check an exact authority name, without adding a prefix.
     fn has_authority(&self, authority: &str) -> bool;
