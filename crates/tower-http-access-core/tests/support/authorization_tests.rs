@@ -189,15 +189,22 @@ async fn custom_failure_handler_receives_request_and_denial() {
     let mut service = security(DenyProvider)
         .failure_handler(
             |request: &Parts, failure: AuthorizationFailure<Infallible>| {
-                let denial = match failure {
-                    AuthorizationFailure::Denied(denial) => format!("{denial:?}"),
-                    AuthorizationFailure::Provider(error) => match error {},
+                let response = {
+                    let denial = match failure {
+                        AuthorizationFailure::Denied(denial) => format!("{denial:?}"),
+                        AuthorizationFailure::Provider(error) => match error {},
+                    };
+                    let mut response = test_response(StatusCode::IM_A_TEAPOT, denial);
+                    response
+                        .headers_mut()
+                        .insert("x-request-path", request.uri.path().parse().unwrap());
+                    response
+
                 };
-                let mut response = test_response(StatusCode::IM_A_TEAPOT, denial);
-                response
-                    .headers_mut()
-                    .insert("x-request-path", request.uri.path().parse().unwrap());
-                response
+                async move {
+                    tokio::task::yield_now().await;
+                    response
+                }
             },
         )
         .layer(Inner);

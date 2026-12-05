@@ -170,16 +170,23 @@ async fn security_responses_convert_to_full_bodies_and_preserve_http_metadata() 
         async { challenge(StatusCode::UNAUTHORIZED, "authentication required") }
     };
     let handler = |parts: &Parts, failure: AuthorizationFailure<io::Error>| {
-        assert_eq!(parts.uri.path(), "/notes");
-        match failure {
-            AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
-                challenge(StatusCode::FORBIDDEN, "denied")
+        let response = {
+            assert_eq!(parts.uri.path(), "/notes");
+            match failure {
+                AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
+                    challenge(StatusCode::FORBIDDEN, "denied")
+                }
+                AuthorizationFailure::Provider(error) => {
+                    assert_eq!(error.to_string(), "policy unavailable");
+                    challenge(StatusCode::INTERNAL_SERVER_ERROR, "backend failed")
+                }
+                _ => panic!("unexpected failure"),
             }
-            AuthorizationFailure::Provider(error) => {
-                assert_eq!(error.to_string(), "policy unavailable");
-                challenge(StatusCode::INTERNAL_SERVER_ERROR, "backend failed")
-            }
-            _ => panic!("unexpected failure"),
+
+        };
+        async move {
+            tokio::task::yield_now().await;
+            response
         }
     };
     let cases = [
@@ -335,11 +342,12 @@ async fn custom_adapter_handles_every_combined_rejection_once_and_supports_non_f
     let adapter = || RecordingAdapter {
         calls: Arc::clone(&adapter_calls),
     };
-    let handler = |_: &Parts, failure: AuthorizationFailure<io::Error>| match failure {
+    let handler = |_: &Parts, failure: AuthorizationFailure<io::Error>| async move { match failure {
         AuthorizationFailure::Denied(_) => challenge(StatusCode::FORBIDDEN, "denied"),
         AuthorizationFailure::Provider(_) => {
             challenge(StatusCode::INTERNAL_SERVER_ERROR, "backend failed")
         }
+    }
     };
     let cases = [
         (
@@ -514,12 +522,19 @@ async fn custom_denial_uses_combined_response_adapter_once() {
     let inner_calls = Arc::new(AtomicUsize::new(0));
     let response = SecurityLayer::new(TokenAuthenticator, CustomDenialProvider)
         .failure_handler(|_: &Parts, failure: AuthorizationFailure<Infallible>| {
-            let AuthorizationFailure::Denied(AuthorizationDenial::Custom(mut response)) = failure
-            else {
-                panic!("expected a custom denial");
+            let response = {
+                let AuthorizationFailure::Denied(AuthorizationDenial::Custom(mut response)) = failure
+                else {
+                    panic!("expected a custom denial");
+                };
+                *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+                response
+
             };
-            *response.status_mut() = StatusCode::TOO_MANY_REQUESTS;
-            response
+            async move {
+                tokio::task::yield_now().await;
+                response
+            }
         })
         .response_adapter(RecordingAdapter {
             calls: Arc::clone(&calls),
@@ -566,19 +581,26 @@ async fn custom_failure_handler_can_modify_custom_denials() {
     let raw = inner(|| Full::new(Bytes::new()), Arc::clone(&inner_calls));
     let calls = Arc::clone(&handler_calls);
     let handler = move |parts: &Parts, failure: AuthorizationFailure<Infallible>| {
-        assert_eq!(parts.uri.path(), "/notes");
-        calls.fetch_add(1, Ordering::SeqCst);
-        let AuthorizationFailure::Denied(AuthorizationDenial::Custom(mut response)) = failure
-        else {
-            panic!("expected a custom denial");
+        let response = {
+            assert_eq!(parts.uri.path(), "/notes");
+            calls.fetch_add(1, Ordering::SeqCst);
+            let AuthorizationFailure::Denied(AuthorizationDenial::Custom(mut response)) = failure
+            else {
+                panic!("expected a custom denial");
+            };
+            assert_eq!(response.body(), "office network required");
+            *response.status_mut() = StatusCode::LOCKED;
+            response
+                .headers_mut()
+                .insert("x-failure-handler", "processed".parse().unwrap());
+            *response.body_mut() = Bytes::from_static(b"modified by failure handler");
+            response
+
         };
-        assert_eq!(response.body(), "office network required");
-        *response.status_mut() = StatusCode::LOCKED;
-        response
-            .headers_mut()
-            .insert("x-failure-handler", "processed".parse().unwrap());
-        *response.body_mut() = Bytes::from_static(b"modified by failure handler");
-        response
+        async move {
+            tokio::task::yield_now().await;
+            response
+        }
     };
     let service = SecurityLayer::new(TokenAuthenticator, CustomDenialProvider)
         .failure_handler(handler)

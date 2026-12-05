@@ -320,7 +320,7 @@ impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
     /// pub(crate) struct HtmlAuthorizationFailureHandler;
     ///
     /// impl<E> AuthorizationFailureHandler<E> for HtmlAuthorizationFailureHandler {
-    ///     fn handle(&self, request: &Parts, failure: AuthorizationFailure<E>) -> SecurityResponse {
+    ///     fn handle<'a>(&'a self, request: &'a Parts, failure: AuthorizationFailure<E>) -> futures_util::future::BoxFuture<'a, SecurityResponse> {
     ///         match failure {
     ///             AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
     ///                 let mut response = SecurityResponse::new(
@@ -340,7 +340,7 @@ impl<A, P, H, E, R, C> SecurityLayer<A, P, H, E, R, C> {
     ///                     header::CONTENT_TYPE,
     ///                     "text/html; charset=utf-8".parse().unwrap(),
     ///                 );
-    ///                 response
+    ///                 Box::pin(std::future::ready(response))
     ///             }
     ///             other => DefaultAuthorizationFailureHandler.handle(request, other),
     ///         }
@@ -507,7 +507,8 @@ where
                 Ok(AuthorizationDecision::Deny(denial)) => Ok(components.response_adapter.adapt(
                     components
                         .failure_handler
-                        .handle(&parts, AuthorizationFailure::Denied(denial)),
+                        .handle(&parts, AuthorizationFailure::Denied(denial))
+                        .await,
                 )),
                 Err(error) => {
                     #[cfg(feature = "tracing")]
@@ -516,7 +517,8 @@ where
                     Ok(components.response_adapter.adapt(
                         components
                             .failure_handler
-                            .handle(&parts, AuthorizationFailure::Provider(error)),
+                            .handle(&parts, AuthorizationFailure::Provider(error))
+                            .await,
                     ))
                 }
             }

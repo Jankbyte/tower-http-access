@@ -269,18 +269,25 @@ async fn custom_failure_handlers_receive_request_and_original_failure() {
         })
         .failure_handler(
             move |request: &Parts, failure: AuthorizationFailure<io::Error>| {
-                assert_eq!(request.headers["x-auth"], "checked");
-                match failure {
-                    AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
-                        assert_eq!(outcome, 2)
+                let response = {
+                    assert_eq!(request.headers["x-auth"], "checked");
+                    match failure {
+                        AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
+                            assert_eq!(outcome, 2)
+                        }
+                        AuthorizationFailure::Provider(error) => {
+                            assert_eq!(outcome, 3);
+                            assert_eq!(error.to_string(), "policy store unavailable");
+                        }
+                        _ => panic!("unexpected failure"),
                     }
-                    AuthorizationFailure::Provider(error) => {
-                        assert_eq!(outcome, 3);
-                        assert_eq!(error.to_string(), "policy store unavailable");
-                    }
-                    _ => panic!("unexpected failure"),
+                    test_response(StatusCode::IM_A_TEAPOT, "")
+
+                };
+                async move {
+                    tokio::task::yield_now().await;
+                    response
                 }
-                test_response(StatusCode::IM_A_TEAPOT, "")
             },
         )
         .layer(Inner {

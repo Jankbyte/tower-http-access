@@ -12,7 +12,11 @@ use tower_http_access_core::{
 pub(crate) struct HtmlAuthorizationFailureHandler;
 
 impl<E> AuthorizationFailureHandler<E> for HtmlAuthorizationFailureHandler {
-    fn handle(&self, request: &Parts, failure: AuthorizationFailure<E>) -> SecurityResponse {
+    fn handle<'a>(
+        &'a self,
+        request: &'a Parts,
+        failure: AuthorizationFailure<E>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = SecurityResponse> + Send + 'a>> {
         match failure {
             AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions) => {
                 let mut response = SecurityResponse::new(
@@ -32,7 +36,7 @@ impl<E> AuthorizationFailureHandler<E> for HtmlAuthorizationFailureHandler {
                     header::CONTENT_TYPE,
                     "text/html; charset=utf-8".parse().unwrap(),
                 );
-                response
+                Box::pin(std::future::ready(response))
             }
             other => DefaultAuthorizationFailureHandler.handle(request, other),
         }

@@ -3,7 +3,7 @@
 use crate::{SecurityResponse, response::empty_response};
 use futures_util::future::BoxFuture;
 use http::{StatusCode, request::Parts};
-use std::{marker::PhantomData, sync::Arc};
+use std::{future::Future, marker::PhantomData, sync::Arc};
 
 /// Authorizes an identity against borrowed HTTP request parts.
 ///
@@ -69,8 +69,7 @@ pub trait AuthorizationProviderExt: AuthorizationProvider + Sized {
     /// the external crate's principal. Here `ExternalPrincipal` stands in for that crate's type:
     ///
     /// ```
-    /// use tower_http_access_core::authorization::AuthorizationProvider;
-    /// use tower_http_access_core::authorization::AuthorizationProviderExt;
+    /// use tower_http_access_core::authorization::{AuthorizationProviderExt, AuthorizationProvider};
     ///
     /// struct AppUser {
     ///     id: u64,
@@ -175,6 +174,8 @@ pub enum AuthorizationDenial {
     /// The layer adapts its byte body to the inner service's response body type.
     /// Composed providers preserve this response and stop evaluating later policies.
     ///
+    /// # Examples
+    ///
     /// ```
     /// use bytes::Bytes;
     /// use http::{Response, StatusCode};
@@ -199,17 +200,27 @@ pub enum AuthorizationFailure<E> {
     Provider(#[source] E),
 }
 
-/// Renders authorization failures using borrowed request metadata and a byte-backed response.
+/// Renders authorization failures asynchronously using borrowed request metadata.
 pub trait AuthorizationFailureHandler<E>: Send + Sync {
-    fn handle(&self, request: &Parts, failure: AuthorizationFailure<E>) -> SecurityResponse;
+    fn handle<'a>(
+        &'a self,
+        request: &'a Parts,
+        failure: AuthorizationFailure<E>,
+    ) -> BoxFuture<'a, SecurityResponse>;
 }
 
-impl<E, F> AuthorizationFailureHandler<E> for F
+/// Closure futures must own their data; clone needed request metadata before the async block.
+impl<E, F, Fut> AuthorizationFailureHandler<E> for F
 where
-    F: Fn(&Parts, AuthorizationFailure<E>) -> SecurityResponse + Send + Sync,
+    F: Fn(&Parts, AuthorizationFailure<E>) -> Fut + Send + Sync,
+    Fut: Future<Output = SecurityResponse> + Send + 'static,
 {
-    fn handle(&self, request: &Parts, failure: AuthorizationFailure<E>) -> SecurityResponse {
-        self(request, failure)
+    fn handle<'a>(
+        &'a self,
+        request: &'a Parts,
+        failure: AuthorizationFailure<E>,
+    ) -> BoxFuture<'a, SecurityResponse> {
+        Box::pin(self(request, failure))
     }
 }
 
@@ -217,8 +228,12 @@ where
 pub struct DefaultAuthorizationFailureHandler;
 
 impl<E> AuthorizationFailureHandler<E> for DefaultAuthorizationFailureHandler {
-    fn handle(&self, _: &Parts, failure: AuthorizationFailure<E>) -> SecurityResponse {
-        empty_response(match failure {
+    fn handle<'a>(
+        &'a self,
+        _: &'a Parts,
+        failure: AuthorizationFailure<E>,
+    ) -> BoxFuture<'a, SecurityResponse> {
+        let response = empty_response(match failure {
             AuthorizationFailure::Denied(AuthorizationDenial::AuthenticationRequired) => {
                 // NOTE: never happens, because will be delegated to authentication entry point
                 StatusCode::UNAUTHORIZED
@@ -227,8 +242,11 @@ impl<E> AuthorizationFailureHandler<E> for DefaultAuthorizationFailureHandler {
                 StatusCode::FORBIDDEN
             }
             AuthorizationFailure::Provider(_) => StatusCode::INTERNAL_SERVER_ERROR,
-            AuthorizationFailure::Denied(AuthorizationDenial::Custom(response)) => return response,
-        })
+            AuthorizationFailure::Denied(AuthorizationDenial::Custom(response)) => {
+                return Box::pin(std::future::ready(response));
+            }
+        });
+        Box::pin(std::future::ready(response))
     }
 }
 
@@ -282,22 +300,36 @@ mod borrowed_failure_handler_tests {
 
     struct BorrowedHandler<'a>(&'a str);
     impl<E> AuthorizationFailureHandler<E> for BorrowedHandler<'_> {
-        fn handle(&self, _: &Parts, _: AuthorizationFailure<E>) -> SecurityResponse {
-            assert_eq!(self.0, "denied");
-            empty_response(StatusCode::FORBIDDEN)
+        fn handle<'a>(
+            &'a self,
+            request: &'a Parts,
+            _: AuthorizationFailure<E>,
+        ) -> BoxFuture<'a, SecurityResponse> {
+            Box::pin(async move {
+                tokio::task::yield_now().await;
+                assert_eq!(self.0, "denied");
+                assert_eq!(request.uri.path(), "/");
+                empty_response(StatusCode::FORBIDDEN)
+            })
         }
     }
 
-    #[test]
-    fn handlers_can_borrow_local_data_and_consume_local_errors() {
+    #[tokio::test]
+    async fn handlers_can_borrow_local_data_and_consume_local_errors() {
         let message = String::from("denied");
         let (parts, _) = http::Request::new(()).into_parts();
+        let response = DefaultAuthorizationFailureHandler
+            .handle(&parts, AuthorizationFailure::Provider(Rc::new(())))
+            .await;
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         let handler = BorrowedHandler(&message);
-        let response = handler.handle(&parts, AuthorizationFailure::Provider(Rc::new(())));
+        let response = handler
+            .handle(&parts, AuthorizationFailure::Provider(Rc::new(())))
+            .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         let closure = |_: &Parts, _: AuthorizationFailure<Infallible>| {
             assert_eq!(message, "denied");
-            empty_response(StatusCode::FORBIDDEN)
+            async { empty_response(StatusCode::FORBIDDEN) }
         };
         assert_eq!(
             closure
@@ -305,6 +337,7 @@ mod borrowed_failure_handler_tests {
                     &parts,
                     AuthorizationFailure::Denied(AuthorizationDenial::InsufficientPermissions)
                 )
+                .await
                 .status(),
             StatusCode::FORBIDDEN
         );
