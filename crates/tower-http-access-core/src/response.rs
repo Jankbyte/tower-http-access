@@ -31,11 +31,11 @@ pub type SecurityResponse = Response<Bytes>;
 ///
 /// For example, an HTTP-to-gRPC adapter could translate these security failures:
 ///
-/// | HTTP status | gRPC status |
-/// | --- | --- |
-/// | 401 Unauthorized | `Unauthenticated` |
-/// | 403 Forbidden | `PermissionDenied` |
-/// | 500 Internal Server Error | `Internal` |
+/// | HTTP status               | gRPC status        |
+/// |---------------------------|--------------------|
+/// | 401 Unauthorized          | `Unauthenticated`  |
+/// | 403 Forbidden             | `PermissionDenied` |
+/// | 500 Internal Server Error | `Internal`         |
 ///
 /// Such an adapter must construct a gRPC response, including the appropriate `content-type` and
 /// gRPC status metadata, rather than merely copying the HTTP status or wrapping the body bytes.
