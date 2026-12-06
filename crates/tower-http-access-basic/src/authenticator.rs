@@ -11,9 +11,7 @@ use user_password_auth::UsernamePasswordAuthenticationProvider;
 
 /// HTTP Basic authentication for Axum requests.
 ///
-/// This authenticator implements the [`Basic` authentication scheme defined by RFC 7617](https://www.rfc-editor.org/rfc/rfc7617.html). Basic
-/// credentials are only Base64-encoded, not encrypted, so applications must use HTTPS when sending
-/// them over a network.
+/// This authenticator implements the [`Basic` authentication scheme defined by RFC 7617](https://www.rfc-editor.org/rfc/rfc7617.html).
 ///
 /// Credential verification is delegated to a [`UsernamePasswordAuthenticationProvider`]. The
 /// provider chooses the resulting identity type and can use local password hashes, a database, or
