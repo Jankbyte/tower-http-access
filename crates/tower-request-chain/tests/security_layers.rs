@@ -1,5 +1,3 @@
-#![cfg(all(feature = "axum", feature = "authorizers"))]
-
 use http::{Request, StatusCode};
 use http_request_matcher::PathPatternRequestMatcher;
 use tower::ServiceExt;

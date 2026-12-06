@@ -1,7 +1,6 @@
 use super::*;
 use crate::authentication::Reason;
 use crate::authentication::AuthenticatorError;
-use tower_http_access_authorizers::AllAuthorizationProvider;
 use tower_http_access_core::authorization::AuthorizationProviderExt;
 use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
 use crate::response::test_response;
@@ -308,15 +307,9 @@ async fn custom_failure_handlers_receive_request_and_original_failure() {
 }
 
 #[tokio::test]
-async fn supports_composed_and_mapped_authorizers_and_propagates_inner_errors() {
-    let authorizer = AllAuthorizationProvider::<String>::builder()
-        .with(AuthenticatedAuthorizationProvider::<String>::new())
-        .with(
-            AuthenticatedAuthorizationProvider::<usize>::new()
-                .map(|identity: &String| identity.len()),
-        )
-        .build()
-        .unwrap();
+async fn supports_mapped_authorizers_and_propagates_inner_errors() {
+    let authorizer = AuthenticatedAuthorizationProvider::<usize>::new()
+        .map(|identity: &String| identity.len());
     let mut service =
         SecurityLayer::new(Authenticator { outcome: 1 }, Arc::new(authorizer)).layer(Inner {
             ready: false,
@@ -378,9 +371,6 @@ fn providers_clone_without_requiring_clone_identities() {
     struct Identity;
     fn assert_clone<T: Clone>(_: &T) {}
     assert_clone(&AuthenticatedAuthorizationProvider::<Identity>::new());
-    assert_clone(
-        &tower_http_access_authorizers::authorities::AuthorityAuthorizationProvider::<Identity>::new("read"),
-    );
     assert_clone(&AuthenticatedAuthorizationProvider::<usize>::new().map(|_: &Identity| 1));
 }
 

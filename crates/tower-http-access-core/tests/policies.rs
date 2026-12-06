@@ -44,9 +44,6 @@ mod authorization {
             include!("support/authorization_tests.rs");
         }
     }
-    mod all_tests {
-        include!("support/all_tests.rs");
-    }
 }
 
 mod combined {

@@ -103,3 +103,10 @@ async fn permit_and_deny_providers_work_without_authority_traits() {
         crate::assert_builtin_decision(deny.authorize(identity, &parts).await.unwrap(), expected);
     }
 }
+
+#[test]
+fn authority_provider_clones_without_requiring_clone_identity() {
+    struct Identity;
+    fn assert_clone<T: Clone>(_: &T) {}
+    assert_clone(&AuthorityAuthorizationProvider::<Identity>::new("read"));
+}

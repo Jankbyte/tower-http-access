@@ -1548,14 +1548,11 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
- "http-request-matcher",
  "thiserror",
  "tokio",
  "tonic",
  "tower",
- "tower-http-access-authorizers",
  "tower-layer",
- "tower-request-chain",
  "tower-service",
  "tracing",
 ]
@@ -1620,6 +1617,7 @@ checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
 name = "tower-request-chain"
 version = "0.0.1"
 dependencies = [
+ "axum",
  "bytes",
  "futures-util",
  "http",
@@ -1627,6 +1625,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tower",
+ "tower-http-access-core",
  "tower-layer",
  "tower-service",
 ]

@@ -377,7 +377,7 @@ async fn authentication_entry_point_awaits_shared_state_and_borrows_request() {
     let request = Request::builder().uri("/private").body(Body::empty()).unwrap();
     let response = service.call(request);
     tokio::pin!(response);
-    assert!(futures_util::poll!(response.as_mut()).is_pending());
+    assert!(std::future::poll_fn(|cx| Poll::Ready(response.as_mut().poll(cx))).await.is_pending());
     drop(guard);
     let response = response.await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);

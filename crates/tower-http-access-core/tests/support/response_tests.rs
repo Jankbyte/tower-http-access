@@ -468,40 +468,14 @@ impl AuthorizationProvider for CustomDenialProvider {
     }
 }
 
-struct UnreachableProvider;
-
-impl AuthorizationProvider for UnreachableProvider {
-    type Authentication = String;
-    type Error = Infallible;
-
-    fn authorize<'a>(
-        &'a self,
-        _: Option<&'a String>,
-        _: &'a Parts,
-    ) -> BoxFuture<'a, Result<AuthorizationDecision, Infallible>> {
-        panic!("providers after a custom denial must not run")
-    }
-}
-
-fn custom_denial_chain() -> impl AuthorizationProvider<
-    Authentication = String,
-    Error = tower_http_access_authorizers::AllAuthorizationError,
-> {
-    tower_http_access_authorizers::AllAuthorizationProvider::builder()
-        .with(CustomDenialProvider)
-        .with(UnreachableProvider)
-        .build()
-        .unwrap()
-}
-
 #[tokio::test]
-async fn custom_denial_survives_composition_and_default_failure_handlers() {
+async fn custom_denial_survives_default_failure_handlers() {
     let inner_calls = Arc::new(AtomicUsize::new(0));
     let raw = inner(|| Full::new(Bytes::new()), Arc::clone(&inner_calls));
     let entry_point = |_: &Parts| async {
         panic!("custom denials must bypass the authentication entry point")
     };
-    let service = SecurityLayer::new(TokenAuthenticator, Arc::new(custom_denial_chain()))
+    let service = SecurityLayer::new(TokenAuthenticator, CustomDenialProvider)
         .authentication_entry_point(entry_point)
         .layer(raw);
     let response = service.oneshot(request(None)).await.unwrap();
@@ -552,26 +526,6 @@ async fn custom_denial_uses_combined_response_adapter_once() {
     assert_eq!(response.headers()["x-original-status"], "429");
     assert!(response.extensions().get::<ResponseMarker>().is_some());
     assert_eq!(response.into_body().0, "office network required");
-}
-
-#[tokio::test]
-async fn request_rule_preserves_custom_denial_without_falling_through() {
-    let provider =
-        tower_http_access_authorizers::request::RequestAuthorizationProvider::<String>::builder()
-            .request_matchers("/notes")
-            .access(CustomDenialProvider)
-            .any_request()
-            .permit_all()
-            .build()
-            .unwrap();
-    let (parts, _) = request(None).into_parts();
-    let AuthorizationDecision::Deny(AuthorizationDenial::Custom(response)) =
-        provider.authorize(None, &parts).await.unwrap()
-    else {
-        panic!("expected the selected provider's custom response");
-    };
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(response.body(), "office network required");
 }
 
 #[tokio::test]
