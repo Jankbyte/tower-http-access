@@ -54,7 +54,7 @@ use tower_service::Service;
 /// invokes the success handler only after authorization allows access. The default handler
 /// inserts the identity into extensions; the layer does not read existing authentication extensions.
 ///
-/// Use `tower_http_access_authorizers::all::AllAuthorizationProvider` to combine
+/// Use `tower_http_access_authorizers::AllAuthorizationProvider` to combine
 /// authorization checks.
 ///
 /// ```

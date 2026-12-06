@@ -485,9 +485,9 @@ impl AuthorizationProvider for UnreachableProvider {
 
 fn custom_denial_chain() -> impl AuthorizationProvider<
     Authentication = String,
-    Error = tower_http_access_authorizers::all::AllAuthorizationError,
+    Error = tower_http_access_authorizers::AllAuthorizationError,
 > {
-    tower_http_access_authorizers::all::AllAuthorizationProvider::builder()
+    tower_http_access_authorizers::AllAuthorizationProvider::builder()
         .with(CustomDenialProvider)
         .with(UnreachableProvider)
         .build()

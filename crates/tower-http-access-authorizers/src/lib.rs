@@ -1,6 +1,11 @@
 #![doc = include_str!("../README.md")]
 
-pub mod all;
+mod all;
+
+pub use all::{
+    AllAuthorizationError, AllAuthorizationProvider, AllAuthorizationProviderBuilder,
+    EmptyAuthorizationProviders,
+};
 #[cfg(feature = "authorities")]
 pub mod authorities;
 #[cfg(feature = "req-auth-provider")]

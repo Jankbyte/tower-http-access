@@ -1,7 +1,7 @@
 use super::*;
 use crate::authentication::Reason;
 use crate::authentication::AuthenticatorError;
-use tower_http_access_authorizers::all::AllAuthorizationProvider;
+use tower_http_access_authorizers::AllAuthorizationProvider;
 use tower_http_access_core::authorization::AuthorizationProviderExt;
 use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
 use crate::response::test_response;

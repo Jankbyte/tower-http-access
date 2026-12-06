@@ -1,5 +1,5 @@
 use super::*;
-use crate::all::AllAuthorizationProvider;
+use crate::AllAuthorizationProvider;
 use tower_http_access_core::authorization::AuthorizationDenial;
 use tower_http_access_core::authorization::AuthorizationProviderExt;
 use tower_http_access_core::authorization::DenyAllAuthorizationProvider;

@@ -52,20 +52,69 @@ where
 /// authentication is required. Providers may have different error types; errors are wrapped in
 /// [`AllAuthorizationError`] with their original source preserved.
 ///
+/// # Examples
+///
+/// Example, where provider checks IP-address first, and then check is user authenticated:
+///
 /// ```
-/// use tower_http_access_authorizers::all::AllAuthorizationProvider;
-/// use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
-/// use tower_http_access_core::authorization::AuthorizationProviderExt;
+/// use std::{convert::Infallible, net::{IpAddr, Ipv4Addr}};
+/// use futures_util::future::BoxFuture;
+/// use http::{Request, request::Parts};
+/// use tower_http_access_authorizers::AllAuthorizationProvider;
+/// use tower_http_access_core::authorization::{
+///     AuthenticatedAuthorizationProvider, AuthorizationDecision, AuthorizationDenial,
+///     AuthorizationProvider,
+/// };
 ///
-/// struct AppUser { id: u64 }
+/// struct AllowedIp(IpAddr);
 ///
-/// let provider = AllAuthorizationProvider::<AppUser>::builder()
-///     .with(AuthenticatedAuthorizationProvider::<AppUser>::new())
-///     // Adapt another provider that expects a different identity type.
-///     .with(AuthenticatedAuthorizationProvider::<String>::new()
-///         .map(|user: &AppUser| user.id.to_string()))
-///     .build()?;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// impl AuthorizationProvider for AllowedIp {
+///     type Authentication = String;
+///     type Error = Infallible;
+///
+///     fn authorize<'a>(
+///         &'a self,
+///         _: Option<&'a String>,
+///         request: &'a Parts,
+///     ) -> BoxFuture<'a, Result<AuthorizationDecision, Infallible>> {
+///         let allowed = request.extensions.get::<IpAddr>() == Some(&self.0);
+///         Box::pin(async move {
+///             Ok(if allowed {
+///                 AuthorizationDecision::Allow
+///             } else {
+///                 AuthorizationDecision::Deny(AuthorizationDenial::InsufficientPermissions)
+///             })
+///         })
+///     }
+/// }
+///
+/// #[tokio::main(flavor = "current_thread")]
+/// async fn main() -> Result<(), Box<dyn std::error::Error>> {
+///     let allowed_ip = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10));
+///     let provider = AllAuthorizationProvider::<String>::builder()
+///         .with(AllowedIp(allowed_ip))
+///         .with(AuthenticatedAuthorizationProvider::<String>::new())
+///         .build()?;
+///
+///     let (mut parts, _) = Request::new(()).into_parts();
+///     let user = String::from("alex");
+///
+///     // No client IP: deny even an authenticated user.
+///     assert!(matches!(provider.authorize(Some(&user), &parts).await?,
+///         AuthorizationDecision::Deny(AuthorizationDenial::InsufficientPermissions)));
+///     parts.extensions.insert(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 11)));
+///     assert!(matches!(provider.authorize(Some(&user), &parts).await?,
+///         AuthorizationDecision::Deny(AuthorizationDenial::InsufficientPermissions)));
+///
+///     parts.extensions.insert(allowed_ip);
+///     // Allowed IP, anonymous user: require authentication.
+///     assert!(matches!(provider.authorize(None, &parts).await?,
+///         AuthorizationDecision::Deny(AuthorizationDenial::AuthenticationRequired)));
+///     // Both checks pass.
+///     assert!(matches!(provider.authorize(Some(&user), &parts).await?,
+///         AuthorizationDecision::Allow));
+///     Ok(())
+/// }
 /// ```
 pub struct AllAuthorizationProvider<A> {
     providers: Vec<Provider<A>>,
