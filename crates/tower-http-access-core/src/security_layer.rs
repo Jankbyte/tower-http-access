@@ -2,7 +2,7 @@
 //! # Arhitecture
 //!
 //! Mechanism of security layer looks like:
-#![doc = include_str!("../../../docs/security-layer-schema.svg")]
+#![doc = include_str!("../docs/security-layer-schema.svg")]
 
 use crate::authentication::{Authenticated, AuthenticatorError};
 #[cfg(feature = "authorizers")]
