@@ -122,6 +122,7 @@ impl<S, B, R, E> RequestChainBuilder<S, B, R, E> {
         self
     }
 
+    /// Build chain.
     pub fn build(self) -> Result<RequestChainLayer<S, B, R, E>, BuildError> {
         Ok(RequestChainLayer {
             chains: self.chains.into(),
