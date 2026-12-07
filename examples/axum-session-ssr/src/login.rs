@@ -3,24 +3,61 @@ use crate::SESSION_COOKIE_ID;
 use crate::SessionIdentity;
 use axum::http::Method;
 use axum::{
+    Router,
+    body::Body,
     extract::{Extension, Query},
-    response::{Html, Redirect},
+    http::{Request, StatusCode},
+    response::{Html, IntoResponse, Redirect},
+    routing::method_routing::{get, post},
 };
 use http_request_matcher::PathPatternRequestMatcher;
+use std::convert::Infallible;
+use tower::{Layer, service_fn};
 use tower_http_access_core::authentication::Authenticated;
 use tower_http_access_form_login::{FormLoginLayer, RedirectFormLoginHandler};
 use tower_http_access_session::csrf::CsrfToken;
 use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
+use tower_sessions::Session;
 use user_password_auth::{UsernamePasswordAuthenticationProvider, user_detail::UserDetail};
 
 pub(crate) const LOGIN_PAGE_PATH: &str = "/auth/login";
+pub(crate) const LOGOUT_PATH: &str = "/auth/logout";
+
+pub(crate) fn router<P>(provider: P) -> Result<Router, Box<dyn std::error::Error + Send + Sync>>
+where
+    P: UsernamePasswordAuthenticationProvider<
+            Authentication = UserDetail,
+            Error: Send + Sync + 'static,
+        > + Clone
+        + Send
+        + Sync
+        + 'static,
+{
+    let form_login =
+        create_form_login_layer(provider)?.layer(service_fn(|_: Request<Body>| async {
+            // A POST on LOGIN_PATH is consumed by FormLoginLayer. Reaching this
+            // service indicates a mismatch between the route and login matcher.
+            Ok::<_, Infallible>(StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }));
+    Ok(Router::new()
+        .route(LOGIN_PAGE_PATH, get(login_page).post_service(form_login))
+        .route(LOGOUT_PATH, post(logout)))
+}
+
+async fn logout(Extension(session): Extension<Session>) -> Result<Redirect, StatusCode> {
+    session
+        .flush()
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Redirect::to(LOGIN_PAGE_PATH))
+}
 
 #[derive(serde::Deserialize)]
-pub(crate) struct LoginQuery {
+struct LoginQuery {
     error: Option<String>,
 }
 
-pub(crate) async fn login_page(
+async fn login_page(
     Extension(csrf): Extension<CsrfToken>,
     Query(query): Query<LoginQuery>,
     auth: Option<Authenticated<SessionIdentity>>,
@@ -64,7 +101,7 @@ type LoginLayer<P, R> = FormLoginLayer<
     RedirectFormLoginHandler,
 >;
 
-pub(crate) fn create_form_login_layer<P>(
+fn create_form_login_layer<P>(
     provider: P,
 ) -> Result<
     LoginLayer<P, impl Fn(&UserDetail) -> SessionIdentity + Clone + Send + Sync>,

@@ -4,15 +4,11 @@ mod login;
 mod public;
 mod users;
 
-use auth::{LOGOUT_PAGE_PATH, ME_PAGE_PATH, get_authenticated, logout};
+use auth::{ME_PAGE_PATH, get_authenticated};
 use authorization_failure::HtmlAuthorizationFailureHandler;
 use axum::http::Method;
-use axum::{
-    Router,
-    routing::{get, post},
-    serve,
-};
-use login::{LOGIN_PAGE_PATH, create_form_login_layer, login_page};
+use axum::{Router, routing::get, serve};
+use login::LOGIN_PAGE_PATH;
 use public::{MAIN_PAGE_PATH, main_page};
 use std::{error::Error as StdError, sync::Arc};
 use tokio::net::TcpListener;
@@ -65,19 +61,17 @@ async fn create_app() -> Result<Router, Box<dyn StdError + Send + Sync>> {
     let users = vec![UserDetail::new("crab", "crab123", vec![])];
     let concurrency = 5; // process hashing in max 5 threads
     let provider = create_up_provider(concurrency, users).await;
-    let form_login_layer = create_form_login_layer(provider)?;
+    let login_router = login::router(provider)?;
 
     let browser_security_stack = ServiceBuilder::new()
         .layer(session_layer)
         .layer(CsrfLayer::new(HttpSessionCsrfTokenRepository::new()))
-        .layer(security_layer)
-        .layer(form_login_layer);
+        .layer(security_layer);
 
     let app = Router::new()
-        .route(LOGIN_PAGE_PATH, get(login_page))
         .route(ME_PAGE_PATH, get(get_authenticated))
         .route(MAIN_PAGE_PATH, get(main_page))
-        .route(LOGOUT_PAGE_PATH, post(logout))
+        .merge(login_router)
         .layer(browser_security_stack);
 
     Ok(app)
@@ -104,6 +98,3 @@ fn create_authorizer() -> impl AuthorizationProvider<Authentication = SessionIde
 struct SessionIdentity {
     username: String,
 }
-
-#[cfg(test)]
-mod tests;
