@@ -1,4 +1,7 @@
 #![doc = include_str!("../README.md")]
+
+//! # Architecture
+//! Illustration of chain architecture:
 #![doc = include_str!("../docs/request-chain-schema.svg")]
 
 use bytes::Bytes;
