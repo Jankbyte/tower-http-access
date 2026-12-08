@@ -11,7 +11,7 @@ keywords = ["authentication", "session", "middleware", "tower"]
 categories = ["authentication", "web-programming::http-server"]
 
 [dependencies]
-tower-http-access-form-login = { workspace = true, optional = true }
+tower-form-login = { workspace = true, optional = true }
 http-request-matcher = { workspace = true, optional = true }
 tower-http-access-core = { workspace = true, default-features = false }
 tower-sessions = { workspace = true, optional = true }
@@ -47,7 +47,7 @@ tower = { workspace = true, features = ["util"] }
 tracing = ["dep:tracing", "user-password-auth/tracing", "tower-http-access-core/tracing"]
 default = ["tower_sessions"]
 tower_sessions = ["dep:tower-sessions"]
-form_login = ["dep:tower-http-access-form-login"]
+form_login = ["dep:tower-form-login"]
 browser_matcher = ["dep:http-request-matcher", "session_matcher", "http-request-matcher/media_type"]
 session_matcher = ["dep:http-request-matcher"]
 csrf = [

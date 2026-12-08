@@ -342,7 +342,7 @@ async fn form_buffering_preserves_trailers() {
 #[cfg(feature = "form_login")]
 #[tokio::test]
 async fn form_login_reads_credentials_after_csrf_validation() {
-    use tower_http_access_form_login::FormLoginLayer;
+    use tower_form_login::FormLoginService;
     use user_password_auth::{Credentials, UsernamePasswordAuthenticationProvider};
 
     #[derive(Clone)]
@@ -364,7 +364,7 @@ async fn form_login_reads_credentials_after_csrf_validation() {
     }
     let calls = Arc::new(AtomicUsize::new(0));
     let service = CsrfLayer::new(Arc::new(Repository::with_token()))
-        .layer(FormLoginLayer::new(Provider(calls.clone())).layer(service_fn(echo)));
+        .layer(FormLoginService::new(Provider(calls.clone())));
     let rejected = service
         .clone()
         .oneshot(request(

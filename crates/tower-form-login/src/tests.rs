@@ -1,8 +1,7 @@
 use super::*;
 use crate::RedirectFormLoginHandler;
-use http::request::Parts;
+use http::{Method, request::Parts};
 use http_body_util::Full;
-use std::convert::Infallible;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -39,56 +38,25 @@ fn request(method: Method, path: &str, body: &'static str) -> Request<Full<Bytes
         .unwrap()
 }
 
-async fn run<P, M, H, F>(
-    layer: FormLoginLayer<P, M, H, F>,
+async fn run<P, H, F>(
+    service: FormLoginService<P, H, F>,
     request: Request<Full<Bytes>>,
 ) -> Response<Bytes>
 where
     P: UsernamePasswordAuthenticationProvider + Clone + Send + Sync + 'static,
     P::Authentication: Send + 'static,
     P::Error: Send + Sync + 'static,
-    M: RequestMatcher + Clone + 'static,
     H: SuccessHandler<P::Authentication> + Clone + 'static,
     F: FailureHandler + Clone + 'static,
 {
-    layer
-        .layer(tower::service_fn(
-            |request: Request<Full<Bytes>>| async move {
-                let body = request.into_body().collect().await.unwrap().to_bytes();
-                Ok::<_, Infallible>(
-                    Response::builder()
-                        .status(StatusCode::ACCEPTED)
-                        .body(body)
-                        .unwrap(),
-                )
-            },
-        ))
-        .oneshot(request)
-        .await
-        .unwrap()
-}
-
-#[tokio::test]
-async fn nonmatching_requests_preserve_body() {
-    for (method, path) in [(Method::GET, "/login"), (Method::POST, "/other")] {
-        let response = run(
-            FormLoginLayer::new(Provider),
-            request(method, path, "untouched"),
-        )
-        .await;
-        assert_eq!(response.status(), StatusCode::ACCEPTED);
-        assert_eq!(response.body(), "untouched");
-    }
+    let response = service.oneshot(request).await.unwrap();
+    let (parts, body) = response.into_parts();
+    Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
 }
 
 #[tokio::test]
 async fn configured_login_decodes_fields_and_invokes_success() {
-    let layer = FormLoginLayer::new(Provider)
-        .request_matcher(
-            PathPatternRequestMatcher::new("/ui/login")
-                .unwrap()
-                .with_method(Method::PUT),
-        )
+    let service = FormLoginService::new(Provider)
         .username_parameter("user")
         .password_parameter("pass")
         .on_success(|parts: Parts, identity: String| async move {
@@ -101,7 +69,7 @@ async fn configured_login_decodes_fields_and_invokes_success() {
                 .unwrap()
         });
     let response = run(
-        layer,
+        service,
         request(
             Method::PUT,
             "/ui/login?next=home",
@@ -129,7 +97,7 @@ async fn failures_are_distinguished_and_customizable() {
     ] {
         assert_eq!(
             run(
-                FormLoginLayer::new(Provider),
+                FormLoginService::new(Provider),
                 request(Method::POST, "/login", body)
             )
             .await
@@ -137,7 +105,7 @@ async fn failures_are_distinguished_and_customizable() {
             status
         );
     }
-    let layer = FormLoginLayer::new(Provider).on_failure(|_, error| async move {
+    let service = FormLoginService::new(Provider).on_failure(|_, error| async move {
         assert!(matches!(error, FormLoginError::InvalidCredentials));
         Response::builder()
             .status(StatusCode::SEE_OTHER)
@@ -147,7 +115,7 @@ async fn failures_are_distinguished_and_customizable() {
     });
     assert_eq!(
         run(
-            layer,
+            service,
             request(Method::POST, "/login", "username=alice&password=wrong")
         )
         .await
@@ -158,8 +126,8 @@ async fn failures_are_distinguished_and_customizable() {
 
 #[tokio::test]
 async fn custom_failure_handler_receives_boxed_backend_error() {
-    let layer =
-        FormLoginLayer::new(Provider).on_failure(|_: Parts, error: FormLoginError| async move {
+    let service =
+        FormLoginService::new(Provider).on_failure(|_: Parts, error: FormLoginError| async move {
             use std::error::Error;
 
             assert!(matches!(&error, FormLoginError::Backend(_)));
@@ -167,7 +135,7 @@ async fn custom_failure_handler_receives_boxed_backend_error() {
             response(StatusCode::SERVICE_UNAVAILABLE)
         });
     let result = run(
-        layer,
+        service,
         request(Method::POST, "/login", "username=backend&password=x"),
     )
     .await;
@@ -178,7 +146,7 @@ async fn custom_failure_handler_receives_boxed_backend_error() {
 async fn rejects_oversized_body_and_wrong_content_type() {
     assert_eq!(
         run(
-            FormLoginLayer::new(Provider).body_limit(4),
+            FormLoginService::new(Provider).body_limit(4),
             request(Method::POST, "/login", "username=alice")
         )
         .await
@@ -188,7 +156,7 @@ async fn rejects_oversized_body_and_wrong_content_type() {
     let mut req = request(Method::POST, "/login", "username=alice");
     req.headers_mut().remove(header::CONTENT_TYPE);
     assert_eq!(
-        run(FormLoginLayer::new(Provider), req).await.status(),
+        run(FormLoginService::new(Provider), req).await.status(),
         StatusCode::UNSUPPORTED_MEDIA_TYPE
     );
 }
@@ -199,7 +167,7 @@ struct RedirectSuccess {
 }
 
 impl SuccessHandler<String> for RedirectSuccess {
-    fn on_success(&self, _: Parts, identity: String) -> BoxFuture<'_, SecurityResponse> {
+    fn on_success(&self, _: Parts, identity: String) -> BoxFuture<'_, Response<Bytes>> {
         Box::pin(async move {
             assert_eq!(identity, "alice");
             Response::builder()
@@ -215,7 +183,7 @@ impl SuccessHandler<String> for RedirectSuccess {
 struct RejectFailure;
 
 impl FailureHandler for RejectFailure {
-    fn on_failure(&self, _: Parts, error: FormLoginError) -> BoxFuture<'_, SecurityResponse> {
+    fn on_failure(&self, _: Parts, error: FormLoginError) -> BoxFuture<'_, Response<Bytes>> {
         Box::pin(async move {
             assert!(matches!(error, FormLoginError::InvalidCredentials));
             response(StatusCode::FORBIDDEN)
@@ -225,13 +193,13 @@ impl FailureHandler for RejectFailure {
 
 #[tokio::test]
 async fn accepts_custom_handler_types() {
-    let layer = FormLoginLayer::new(Provider)
+    let service = FormLoginService::new(Provider)
         .on_success(RedirectSuccess {
             location: "/welcome".into(),
         })
         .on_failure(RejectFailure);
     let success = run(
-        layer.clone(),
+        service.clone(),
         request(
             Method::POST,
             "/login",
@@ -242,37 +210,11 @@ async fn accepts_custom_handler_types() {
     assert_eq!(success.status(), StatusCode::SEE_OTHER);
     assert_eq!(success.headers()[header::LOCATION], "/welcome");
     let failure = run(
-        layer,
+        service,
         request(Method::POST, "/login", "username=alice&password=wrong"),
     )
     .await;
     assert_eq!(failure.status(), StatusCode::FORBIDDEN);
-}
-
-#[tokio::test]
-async fn matcher_supports_path_patterns_and_method_restrictions() {
-    let layer = FormLoginLayer::new(Provider).request_matcher(
-        PathPatternRequestMatcher::new("/tenants/{tenant}/login")
-            .unwrap()
-            .with_method(Method::POST),
-    );
-    let response = run(
-        layer.clone(),
-        request(
-            Method::POST,
-            "/tenants/acme/login",
-            "username=alice&password=p%2Bss+word",
-        ),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let response = run(
-        layer,
-        request(Method::GET, "/tenants/acme/login", "untouched"),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::ACCEPTED);
-    assert_eq!(response.body(), "untouched");
 }
 
 #[test]
@@ -306,15 +248,9 @@ async fn shared_trait_objects_support_non_clone_components() {
             Provider.authenticate(credentials)
         }
     }
-    struct LoginMatcher;
-    impl RequestMatcher for LoginMatcher {
-        fn matches(&self, parts: &Parts) -> bool {
-            parts.method == Method::POST && parts.uri.path() == "/shared-login"
-        }
-    }
     struct Handlers(AtomicUsize);
     impl SuccessHandler<String> for Handlers {
-        fn on_success(&self, _: Parts, user: String) -> BoxFuture<'_, SecurityResponse> {
+        fn on_success(&self, _: Parts, user: String) -> BoxFuture<'_, Response<Bytes>> {
             Box::pin(async move {
                 assert_eq!(user, "alice");
                 self.0.fetch_add(1, Ordering::SeqCst);
@@ -323,7 +259,7 @@ async fn shared_trait_objects_support_non_clone_components() {
         }
     }
     impl FailureHandler for Handlers {
-        fn on_failure(&self, _: Parts, error: FormLoginError) -> BoxFuture<'_, SecurityResponse> {
+        fn on_failure(&self, _: Parts, error: FormLoginError) -> BoxFuture<'_, Response<Bytes>> {
             Box::pin(async move {
                 assert!(matches!(error, FormLoginError::InvalidCredentials));
                 self.0.fetch_add(1, Ordering::SeqCst);
@@ -336,17 +272,15 @@ async fn shared_trait_objects_support_non_clone_components() {
             + Send
             + Sync,
     > = Arc::new(SharedProvider);
-    let matcher: Arc<dyn RequestMatcher> = Arc::new(LoginMatcher);
     let handlers = Arc::new(Handlers(AtomicUsize::new(0)));
     let success: Arc<dyn SuccessHandler<String>> = handlers.clone();
     let failure: Arc<dyn FailureHandler> = handlers.clone();
-    let layer = FormLoginLayer::new(provider)
-        .request_matcher(matcher)
+    let service = FormLoginService::new(provider)
         .on_success(success)
         .on_failure(failure);
     assert_eq!(
         run(
-            layer.clone(),
+            service.clone(),
             request(
                 Method::POST,
                 "/shared-login",
@@ -359,7 +293,7 @@ async fn shared_trait_objects_support_non_clone_components() {
     );
     assert_eq!(
         run(
-            layer,
+            service,
             request(
                 Method::POST,
                 "/shared-login",
@@ -377,7 +311,7 @@ async fn shared_trait_objects_support_non_clone_components() {
 async fn builtin_success_handlers_return_ok_or_redirect() {
     let body = "username=alice&password=p%2Bss+word";
     let result = run(
-        FormLoginLayer::new(Provider).on_success(DefaultSuccessHandler),
+        FormLoginService::new(Provider).on_success(DefaultSuccessHandler),
         request(Method::POST, "/login", body),
     )
     .await;
@@ -386,7 +320,7 @@ async fn builtin_success_handlers_return_ok_or_redirect() {
     assert!(!result.headers().contains_key(header::LOCATION));
 
     let result = run(
-        FormLoginLayer::new(Provider)
+        FormLoginService::new(Provider)
             .on_success(RedirectFormLoginHandler::new("/private?welcome=true").unwrap()),
         request(Method::POST, "/login", body),
     )
@@ -404,7 +338,7 @@ async fn redirect_failure_and_combined_handlers_work_with_form_login() {
         "username=alice",
     ] {
         let result = run(
-            FormLoginLayer::new(Provider)
+            FormLoginService::new(Provider)
                 .on_failure(RedirectFormLoginHandler::new("/login?error=true").unwrap()),
             request(Method::POST, "/login", body),
         )
@@ -422,7 +356,7 @@ async fn redirect_failure_and_combined_handlers_work_with_form_login() {
         "username=alice",
     ] {
         let result = run(
-            FormLoginLayer::new(Provider)
+            FormLoginService::new(Provider)
                 .on_success(handler.clone())
                 .on_failure(handler.clone()),
             request(Method::POST, "/login", body),
@@ -443,7 +377,7 @@ async fn remember_checkbox_accepts_on_and_explicit_booleans() {
         "username=alice&password=p%2Bss+word&rememberme=false",
     ] {
         let response = run(
-            FormLoginLayer::new(Provider),
+            FormLoginService::new(Provider),
             request(Method::POST, "/login", body),
         )
         .await;
@@ -461,14 +395,14 @@ async fn remember_duplicates_and_invalid_values_are_rejected_before_authenticati
     ] {
         // Provider returns a backend error if invoked for this username.
         let response = run(
-            FormLoginLayer::new(Provider),
+            FormLoginService::new(Provider),
             request(Method::POST, "/login", body),
         )
         .await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
     }
     let response = run(
-        FormLoginLayer::new(Provider).remember_parameter("remember"),
+        FormLoginService::new(Provider).remember_parameter("remember"),
         request(
             Method::POST,
             "/login",
@@ -477,4 +411,55 @@ async fn remember_duplicates_and_invalid_values_are_rejected_before_authenticati
     )
     .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn endpoint_is_ready_and_processes_requests_without_path_or_method_matching() {
+    let mut service = FormLoginService::new(Provider);
+    for (method, path) in [(Method::POST, "/custom-login"), (Method::PUT, "/other")] {
+        let response = ServiceExt::<Request<Full<Bytes>>>::ready(&mut service)
+            .await
+            .unwrap()
+            .call(request(method, path, "username=alice&password=p%2Bss+word"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn axum_routes_login_service_by_path_and_method() {
+    use axum::{Router, routing::post_service};
+    let app = Router::new().route(
+        "/custom-login",
+        post_service(FormLoginService::new(Provider)),
+    );
+    for (method, path, body, expected) in [
+        (
+            Method::GET,
+            "/custom-login",
+            "",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+        (Method::POST, "/login", "", StatusCode::NOT_FOUND),
+        (
+            Method::POST,
+            "/custom-login",
+            "username=alice&password=p%2Bss+word",
+            StatusCode::OK,
+        ),
+        (
+            Method::POST,
+            "/custom-login",
+            "username=alice&password=wrong",
+            StatusCode::UNAUTHORIZED,
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(request(method, path, body))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
 }

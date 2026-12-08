@@ -3,10 +3,8 @@ use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use http::{Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
-use http_request_matcher::RequestMatcher;
+use tower_form_login::*;
 use tower_http_access_core::SecurityResponse;
-use tower_http_access_form_login::*;
-use tower_layer::Layer;
 use user_password_auth::{Credentials, UsernamePasswordAuthenticationProvider};
 
 fn response(status: StatusCode) -> SecurityResponse {
@@ -17,7 +15,6 @@ fn response(status: StatusCode) -> SecurityResponse {
 }
 use http::request::Parts;
 use http_body_util::Full;
-use std::convert::Infallible;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -54,33 +51,20 @@ fn request(method: Method, path: &str, body: &'static str) -> Request<Full<Bytes
         .unwrap()
 }
 
-async fn run<P, M, H, F>(
-    layer: FormLoginLayer<P, M, H, F>,
+async fn run<P, H, F>(
+    service: FormLoginService<P, H, F>,
     request: Request<Full<Bytes>>,
 ) -> Response<Bytes>
 where
     P: UsernamePasswordAuthenticationProvider + Clone + Send + Sync + 'static,
     P::Authentication: Send + 'static,
     P::Error: Send + Sync + 'static,
-    M: RequestMatcher + Clone + 'static,
     H: SuccessHandler<P::Authentication> + Clone + 'static,
     F: FailureHandler + Clone + 'static,
 {
-    layer
-        .layer(tower::service_fn(
-            |request: Request<Full<Bytes>>| async move {
-                let body = request.into_body().collect().await.unwrap().to_bytes();
-                Ok::<_, Infallible>(
-                    Response::builder()
-                        .status(StatusCode::ACCEPTED)
-                        .body(body)
-                        .unwrap(),
-                )
-            },
-        ))
-        .oneshot(request)
-        .await
-        .unwrap()
+    let response = service.oneshot(request).await.unwrap();
+    let (parts, body) = response.into_parts();
+    Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
 }
 
 #[tokio::test]
@@ -110,7 +94,7 @@ async fn session_success_rotates_stores_and_then_delegates() {
         "username=alice&password=p%2Bss+word",
     );
     req.extensions_mut().insert(session.clone());
-    let result = run(FormLoginLayer::new(Provider).on_success(handler), req).await;
+    let result = run(FormLoginService::new(Provider).on_success(handler), req).await;
     assert_eq!(result.status(), StatusCode::SEE_OTHER);
     assert_eq!(result.headers()[header::LOCATION], "/private");
     session.save().await.unwrap();
@@ -132,10 +116,10 @@ async fn session_success_supports_custom_key_and_requires_session() {
         |_: Parts, _: String| async { response(StatusCode::NO_CONTENT) },
     )
     .with_session_key("principal");
-    let layer = FormLoginLayer::new(Provider).on_success(handler);
+    let service = FormLoginService::new(Provider).on_success(handler);
     let body = "username=alice&password=p%2Bss+word";
     assert_eq!(
-        run(layer.clone(), request(Method::POST, "/login", body))
+        run(service.clone(), request(Method::POST, "/login", body))
             .await
             .status(),
         StatusCode::INTERNAL_SERVER_ERROR
@@ -143,7 +127,7 @@ async fn session_success_supports_custom_key_and_requires_session() {
     let session = Session::new(None, Arc::new(MemoryStore::default()), None);
     let mut req = request(Method::POST, "/login", body);
     req.extensions_mut().insert(session.clone());
-    assert_eq!(run(layer, req).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(run(service, req).await.status(), StatusCode::NO_CONTENT);
     assert_eq!(
         session.get::<String>("principal").await.unwrap().as_deref(),
         Some("alice")
@@ -172,7 +156,7 @@ async fn session_success_does_not_delegate_on_serialization_failure() {
     req.extensions_mut()
         .insert(Session::new(None, Arc::new(MemoryStore::default()), None));
     assert_eq!(
-        run(FormLoginLayer::new(Provider).on_success(handler), req)
+        run(FormLoginService::new(Provider).on_success(handler), req)
             .await
             .status(),
         StatusCode::INTERNAL_SERVER_ERROR
@@ -183,7 +167,7 @@ async fn session_success_does_not_delegate_on_serialization_failure() {
 async fn builtin_success_handlers_return_ok_or_redirect() {
     let body = "username=alice&password=p%2Bss+word";
     let result = run(
-        FormLoginLayer::new(Provider).on_success(DefaultSuccessHandler),
+        FormLoginService::new(Provider).on_success(DefaultSuccessHandler),
         request(Method::POST, "/login", body),
     )
     .await;
@@ -199,7 +183,7 @@ async fn builtin_success_handlers_return_ok_or_redirect() {
     );
     let mut req = request(Method::POST, "/login", body);
     req.extensions_mut().insert(session.clone());
-    let result = run(FormLoginLayer::new(Provider).on_success(handler), req).await;
+    let result = run(FormLoginService::new(Provider).on_success(handler), req).await;
     assert_eq!(result.status(), StatusCode::SEE_OTHER);
     assert_eq!(result.headers()[header::LOCATION], "/private?welcome=true");
     assert!(result.body().is_empty());

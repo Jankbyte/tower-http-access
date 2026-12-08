@@ -12,5 +12,5 @@ pub use handlers::{
     SuccessHandler,
 };
 
-mod tower_layer;
-pub use tower_layer::{FormLoginLayer, FormLoginService};
+mod service;
+pub use service::FormLoginService;

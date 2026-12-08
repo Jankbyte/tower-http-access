@@ -1,20 +1,15 @@
 use super::public::MAIN_PAGE_PATH;
 use crate::SESSION_COOKIE_ID;
 use crate::SessionIdentity;
-use axum::http::Method;
 use axum::{
     Router,
-    body::Body,
     extract::{Extension, Query},
-    http::{Request, StatusCode},
-    response::{Html, IntoResponse, Redirect},
+    http::StatusCode,
+    response::{Html, Redirect},
     routing::method_routing::{get, post},
 };
-use http_request_matcher::PathPatternRequestMatcher;
-use std::convert::Infallible;
-use tower::{Layer, service_fn};
+use tower_form_login::{FormLoginService, RedirectFormLoginHandler};
 use tower_http_access_core::authentication::Authenticated;
-use tower_http_access_form_login::{FormLoginLayer, RedirectFormLoginHandler};
 use tower_http_access_session::csrf::CsrfToken;
 use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
 use tower_sessions::Session;
@@ -33,12 +28,7 @@ where
         + Sync
         + 'static,
 {
-    let form_login =
-        create_form_login_layer(provider)?.layer(service_fn(|_: Request<Body>| async {
-            // A POST on LOGIN_PATH is consumed by FormLoginLayer. Reaching this
-            // service indicates a mismatch between the route and login matcher.
-            Ok::<_, Infallible>(StatusCode::INTERNAL_SERVER_ERROR.into_response())
-        }));
+    let form_login = create_form_login_service(provider)?;
     Ok(Router::new()
         .route(LOGIN_PAGE_PATH, get(login_page).post_service(form_login))
         .route(LOGOUT_PATH, post(logout)))
@@ -94,17 +84,16 @@ async fn login_page(
     )))
 }
 
-type LoginLayer<P, R> = FormLoginLayer<
+type LoginService<P, R> = FormLoginService<
     P,
-    PathPatternRequestMatcher,
     SessionSetSuccessHandler<R, RedirectFormLoginHandler>,
     RedirectFormLoginHandler,
 >;
 
-fn create_form_login_layer<P>(
+fn create_form_login_service<P>(
     provider: P,
 ) -> Result<
-    LoginLayer<P, impl Fn(&UserDetail) -> SessionIdentity + Clone + Send + Sync>,
+    LoginService<P, impl Fn(&UserDetail) -> SessionIdentity + Clone + Send + Sync>,
     Box<dyn std::error::Error + Send + Sync>,
 >
 where
@@ -116,8 +105,7 @@ where
     let map_identity: fn(&UserDetail) -> SessionIdentity = |identity| SessionIdentity {
         username: identity.username.clone(),
     };
-    Ok(FormLoginLayer::new(provider)
-        .request_matcher(PathPatternRequestMatcher::new(LOGIN_PAGE_PATH)?.with_method(Method::POST))
+    Ok(FormLoginService::new(provider)
         .on_success(
             SessionSetSuccessHandler::new(map_identity, RedirectFormLoginHandler::new("/")?)
                 .with_session_key(SESSION_COOKIE_ID),

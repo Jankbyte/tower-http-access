@@ -2,8 +2,8 @@ use ::tower_sessions::Session;
 use futures_util::future::BoxFuture;
 use http::{StatusCode, request::Parts};
 use serde::Serialize;
+use tower_form_login::SuccessHandler;
 use tower_http_access_core::SecurityResponse;
-use tower_http_access_form_login::SuccessHandler;
 
 /// Rotates the session ID and stores a value before invoking another success handler.
 ///
@@ -17,13 +17,13 @@ use tower_http_access_form_login::SuccessHandler;
 /// ```
 /// struct User { username: String }
 /// use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
-/// use tower_http_access_form_login::RedirectFormLoginHandler;
+/// use tower_form_login::RedirectFormLoginHandler;
 ///
 /// let handler = SessionSetSuccessHandler::new(
 ///     |user: &User| user.username.clone(),
 ///     RedirectFormLoginHandler::new("/private").unwrap(),
 /// );
-/// // FormLoginLayer::new(provider).on_success(handler)
+/// // FormLoginService::new(provider).on_success(handler)
 /// ```
 #[derive(Clone)]
 pub struct SessionSetSuccessHandler<F, H> {
@@ -39,7 +39,7 @@ impl<H> SessionSetSuccessHandler<(), H> {
     /// session authenticator with `SessionStoredIdentity<A>` to read it back.
     ///
     /// ```
-    /// use tower_http_access_form_login::DefaultSuccessHandler;
+    /// use tower_form_login::DefaultSuccessHandler;
     /// use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
     ///
     /// let handler = SessionSetSuccessHandler::identity::<String>(DefaultSuccessHandler)
@@ -81,7 +81,7 @@ where
             let Some(session) = parts.extensions.get::<Session>().cloned() else {
                 #[cfg(feature = "tracing")]
                 tracing::warn!(
-                    "session extension not found. are you sure you have SessionManagerLayer in chain before FormLoginLayer?"
+                    "session extension not found. are you sure you have SessionManagerLayer in chain before FormLoginService?"
                 );
                 return internal_error();
             };

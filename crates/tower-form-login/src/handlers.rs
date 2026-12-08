@@ -1,23 +1,23 @@
 use super::FormLoginError;
+use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use http::request::Parts;
+use http::{Response, request::Parts};
 use std::future::Future;
-use tower_http_access_core::SecurityResponse;
 
 /// Handles successful form authentication, including persistence and the response.
 ///
 /// Async closures implement this trait automatically. Implementations may borrow
 /// their configuration while preparing the response.
 pub trait SuccessHandler<A>: Send + Sync {
-    fn on_success(&self, parts: Parts, authentication: A) -> BoxFuture<'_, SecurityResponse>;
+    fn on_success(&self, parts: Parts, authentication: A) -> BoxFuture<'_, Response<Bytes>>;
 }
 
 impl<A, F, Fut> SuccessHandler<A> for F
 where
     F: Fn(Parts, A) -> Fut + Send + Sync,
-    Fut: Future<Output = SecurityResponse> + Send + 'static,
+    Fut: Future<Output = Response<Bytes>> + Send + 'static,
 {
-    fn on_success(&self, parts: Parts, authentication: A) -> BoxFuture<'_, SecurityResponse> {
+    fn on_success(&self, parts: Parts, authentication: A) -> BoxFuture<'_, Response<Bytes>> {
         Box::pin(self(parts, authentication))
     }
 }
@@ -25,15 +25,15 @@ where
 /// Handles rejected submissions, invalid credentials, and authentication backend errors.
 /// Async closures implement this trait automatically.
 pub trait FailureHandler: Send + Sync {
-    fn on_failure(&self, parts: Parts, error: FormLoginError) -> BoxFuture<'_, SecurityResponse>;
+    fn on_failure(&self, parts: Parts, error: FormLoginError) -> BoxFuture<'_, Response<Bytes>>;
 }
 
 impl<F, Fut> FailureHandler for F
 where
     F: Fn(Parts, FormLoginError) -> Fut + Send + Sync,
-    Fut: Future<Output = SecurityResponse> + Send + 'static,
+    Fut: Future<Output = Response<Bytes>> + Send + 'static,
 {
-    fn on_failure(&self, parts: Parts, error: FormLoginError) -> BoxFuture<'_, SecurityResponse> {
+    fn on_failure(&self, parts: Parts, error: FormLoginError) -> BoxFuture<'_, Response<Bytes>> {
         Box::pin(self(parts, error))
     }
 }
@@ -43,8 +43,8 @@ where
 pub struct DefaultSuccessHandler;
 
 impl<A> SuccessHandler<A> for DefaultSuccessHandler {
-    fn on_success(&self, _: Parts, _: A) -> BoxFuture<'_, SecurityResponse> {
-        Box::pin(async { super::tower_layer::response(http::StatusCode::OK) })
+    fn on_success(&self, _: Parts, _: A) -> BoxFuture<'_, Response<Bytes>> {
+        Box::pin(async { super::service::response(http::StatusCode::OK) })
     }
 }
 
@@ -79,8 +79,8 @@ impl RedirectFormLoginHandler {
 }
 
 impl<A> SuccessHandler<A> for RedirectFormLoginHandler {
-    fn on_success(&self, _: Parts, _: A) -> BoxFuture<'_, SecurityResponse> {
-        let mut response = super::tower_layer::response(http::StatusCode::SEE_OTHER);
+    fn on_success(&self, _: Parts, _: A) -> BoxFuture<'_, Response<Bytes>> {
+        let mut response = super::service::response(http::StatusCode::SEE_OTHER);
         response
             .headers_mut()
             .insert(http::header::LOCATION, self.location.clone());
@@ -89,7 +89,7 @@ impl<A> SuccessHandler<A> for RedirectFormLoginHandler {
 }
 
 impl FailureHandler for RedirectFormLoginHandler {
-    fn on_failure(&self, parts: Parts, _: FormLoginError) -> BoxFuture<'_, SecurityResponse> {
+    fn on_failure(&self, parts: Parts, _: FormLoginError) -> BoxFuture<'_, Response<Bytes>> {
         self.on_success(parts, ())
     }
 }
@@ -99,7 +99,7 @@ impl FailureHandler for RedirectFormLoginHandler {
 pub struct DefaultFailureHandler;
 
 impl FailureHandler for DefaultFailureHandler {
-    fn on_failure(&self, _: Parts, error: FormLoginError) -> BoxFuture<'_, SecurityResponse> {
+    fn on_failure(&self, _: Parts, error: FormLoginError) -> BoxFuture<'_, Response<Bytes>> {
         let status = match error {
             FormLoginError::InvalidCredentials => http::StatusCode::UNAUTHORIZED,
             FormLoginError::UnsupportedMediaType => http::StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -107,18 +107,18 @@ impl FailureHandler for DefaultFailureHandler {
             FormLoginError::Backend(_) => http::StatusCode::INTERNAL_SERVER_ERROR,
             _ => http::StatusCode::BAD_REQUEST,
         };
-        Box::pin(async move { super::tower_layer::response(status) })
+        Box::pin(async move { super::service::response(status) })
     }
 }
 
 impl<A, T: SuccessHandler<A> + ?Sized> SuccessHandler<A> for std::sync::Arc<T> {
-    fn on_success(&self, parts: Parts, authentication: A) -> BoxFuture<'_, SecurityResponse> {
+    fn on_success(&self, parts: Parts, authentication: A) -> BoxFuture<'_, Response<Bytes>> {
         self.as_ref().on_success(parts, authentication)
     }
 }
 
 impl<T: FailureHandler + ?Sized> FailureHandler for std::sync::Arc<T> {
-    fn on_failure(&self, parts: Parts, error: FormLoginError) -> BoxFuture<'_, SecurityResponse> {
+    fn on_failure(&self, parts: Parts, error: FormLoginError) -> BoxFuture<'_, Response<Bytes>> {
         self.as_ref().on_failure(parts, error)
     }
 }

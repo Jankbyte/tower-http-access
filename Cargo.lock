@@ -142,10 +142,10 @@ dependencies = [
  "serde",
  "tokio",
  "tower",
+ "tower-form-login",
  "tower-http-access-authorizers",
  "tower-http-access-basic",
  "tower-http-access-core",
- "tower-http-access-form-login",
  "tower-http-access-session",
  "tower-request-chain",
  "tower-sessions",
@@ -202,9 +202,9 @@ dependencies = [
  "serde",
  "tokio",
  "tower",
+ "tower-form-login",
  "tower-http-access-authorizers",
  "tower-http-access-core",
- "tower-http-access-form-login",
  "tower-http-access-session",
  "tower-sessions",
  "tracing",
@@ -1484,6 +1484,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "tower-form-login"
+version = "0.0.1"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body",
+ "http-body-util",
+ "serde_urlencoded",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tower-service",
+ "tracing",
+ "user-password-auth",
+]
+
+[[package]]
 name = "tower-http"
 version = "0.6.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1558,27 +1577,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tower-http-access-form-login"
-version = "0.0.1"
-dependencies = [
- "bytes",
- "futures-util",
- "http",
- "http-body",
- "http-body-util",
- "http-request-matcher",
- "serde_urlencoded",
- "thiserror",
- "tokio",
- "tower",
- "tower-http-access-core",
- "tower-layer",
- "tower-service",
- "tracing",
- "user-password-auth",
-]
-
-[[package]]
 name = "tower-http-access-session"
 version = "0.0.1"
 dependencies = [
@@ -1598,8 +1596,8 @@ dependencies = [
  "tokio",
  "tower",
  "tower-cookies",
+ "tower-form-login",
  "tower-http-access-core",
- "tower-http-access-form-login",
  "tower-layer",
  "tower-service",
  "tower-sessions",

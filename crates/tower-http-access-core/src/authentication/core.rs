@@ -213,7 +213,7 @@ pub type AuthenticationResult<A> = Result<AuthenticationAttempt<A>, Authenticato
 /// # Restrictions
 ///
 /// Authenticators do not read the request body. For form login, use the
-/// `tower-http-access-form-login` crate or an application-defined login endpoint.
+/// `tower-form-login` crate or an application-defined login endpoint.
 ///
 pub trait RequestAuthenticator: Send + Sync {
     /// The result of success authentication.

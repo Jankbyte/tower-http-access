@@ -227,21 +227,21 @@ To redirect only HTML requests while returning 401 to REST clients, configure
 
 ## Form login
 
-Use `tower-http-access-form-login` for `FormLoginLayer` and its generic success
+Use `tower-form-login` for the `FormLoginService` endpoint and its generic success
 and failure handlers. Enable this crate's `form_login` feature to use
-`SessionSetSuccessHandler` with that layer:
+`SessionSetSuccessHandler` with that service:
 
 ```rust
 # #[cfg(all(feature = "tower_sessions", feature = "form_login"))]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use tower_http_access_form_login::RedirectFormLoginHandler;
+use tower_form_login::RedirectFormLoginHandler;
 use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
 
 let handler = SessionSetSuccessHandler::new(
     |user: &String| user.clone(),
     RedirectFormLoginHandler::new("/private").unwrap(),
 );
-// FormLoginLayer::new(provider).on_success(handler)
+// FormLoginService::new(provider).on_success(handler)
 # Ok(())
 # }
 # #[cfg(not(all(feature = "tower_sessions", feature = "form_login")))]
@@ -251,7 +251,7 @@ let handler = SessionSetSuccessHandler::new(
 The session handler rotates the session ID and stores the mapped identity before
 calling the next success handler. Its default key is `user_id`; configure the same
 key on the handler and `SessionRequestAuthenticator`. Place `SessionManagerLayer`
-outside the form-login layer so the session is available in request extensions.
+outside the form-login endpoint so the session is available in request extensions.
 
 Use `SessionSetSuccessHandler::identity(next)` to store a clone of the authenticated
 entity without supplying a mapper. The entity must implement `Clone` and
@@ -293,7 +293,7 @@ where
                 csrf.parameter_name, csrf.token,
             ))
         }))
-        // Add FormLoginLayer before this call so CSRF runs before form login.
+        // Mount FormLoginService with POST service routing before this call so CSRF runs before form login.
         .layer(CsrfLayer::new(repository))
         // Add session middleware last when the repository needs sessions.
 }
@@ -395,7 +395,7 @@ use tower_sessions::{MemoryStore, SessionManagerLayer};
 
 let csrf = CsrfLayer::new(HttpSessionCsrfTokenRepository::new());
 let app: Router = Router::new()
-    // Register the login page and FormLoginLayer here.
+    // Register the login page and POST FormLoginService endpoint here.
     .layer(csrf)
     .layer(SessionManagerLayer::new(MemoryStore::default()));
 # }

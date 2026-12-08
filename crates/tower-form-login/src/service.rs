@@ -1,75 +1,50 @@
-//! Framework-independent form login middleware.
+//! Framework-independent form login endpoint.
 
 use super::{
     DefaultFailureHandler, DefaultSuccessHandler, FailureHandler, FormLoginError, SuccessHandler,
     remember_me::{NullRememberMeService, RememberMeService},
 };
-use ::tower_layer::Layer;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use http::{Method, Request, Response, StatusCode, header};
-use http_body_util::{BodyExt, Limited};
-use http_request_matcher::PathPatternRequestMatcher;
-use http_request_matcher::RequestMatcher;
+use http::{Request, Response, StatusCode, header};
+use http_body_util::{BodyExt, Full, Limited};
 use std::{
+    convert::Infallible,
     sync::Arc,
     task::{Context, Poll},
 };
-use tower_http_access_core::SecurityResponse;
 use tower_service::Service;
 use user_password_auth::{Credentials, UsernamePasswordAuthenticationProvider};
 
-/// Intercepts a configured form submission and authenticates its credentials.
+/// Authenticates form submissions as a standalone endpoint service.
 ///
-/// Defaults: `POST /login`, fields `username` and `password`, and a 16 KiB body limit.
-/// Success returns 200; invalid credentials return 401. Callbacks may instead persist
-/// an identity and return redirects or custom responses. Place session middleware
-/// outside this layer if callbacks access a session through request extensions.
-/// This layer does not provide CSRF protection; configure it before this layer.
-/// Nonmatching requests pass through without reading their bodies.
-/// Provider, matcher, and handler types must implement `Clone` to apply the layer.
-/// Wrap values in `Arc` when they should be shared instead of cloned.
+/// Defaults: fields `username`, `password`, and `rememberme`, with a 16 KiB body limit.
+/// Success returns 200; invalid credentials return 401. Callbacks may persist an identity
+/// and return redirects or custom responses. Every request is processed: configure the path
+/// and POST method in your router. Responses use [`Full<Bytes>`] and service errors are infallible.
+/// Place session and CSRF middleware outside this service so they run before authentication.
+/// Provider and handler types must implement `Clone`; use `Arc` for shared components.
 ///
 /// ```
-/// use bytes::Bytes;
-/// use http::{Method, Response, StatusCode, request::Parts};
 /// use user_password_auth::UsernamePasswordAuthenticationProvider;
-/// use http_request_matcher::PathPatternRequestMatcher;
-/// use tower_http_access_form_login::FormLoginLayer;
+/// use tower_form_login::{FormLoginService, RedirectFormLoginHandler};
 ///
 /// fn configure<P: UsernamePasswordAuthenticationProvider>(provider: P) {
-///     let layer = FormLoginLayer::new(provider)
-///         .request_matcher(
-///             PathPatternRequestMatcher::new("/ui/login").unwrap()
-///                 .with_method(Method::POST),
-///         )
+///     let service = FormLoginService::new(provider)
 ///         .username_parameter("username")
 ///         .password_parameter("password")
-///         .on_success(|parts: Parts, identity: P::Authentication| async move {
-///             // Persist identity here, using the session in parts.extensions.
-///             // Rotate the session ID before establishing the login.
-///             Response::builder()
-///                 .status(StatusCode::SEE_OTHER)
-///                 .header("location", "/ui")
-///                 .body(Bytes::new()).unwrap()
-///         })
-///         .on_failure(|parts: Parts, error: tower_http_access_form_login::FormLoginError| async move {
-///             // Inspect error to distinguish invalid credentials from backend failure.
-///             Response::builder()
-///                 .status(StatusCode::UNAUTHORIZED)
-///                 .body(Bytes::from_static(b"Login failed")).unwrap()
-///         });
+///         .on_success(RedirectFormLoginHandler::new("/ui").unwrap())
+///         .on_failure(RedirectFormLoginHandler::new("/login?error=true").unwrap());
+///     // Mount with your router's POST service routing, e.g. Axum's post_service(service).
 /// }
 /// ```
-pub struct FormLoginLayer<
+pub struct FormLoginService<
     P: UsernamePasswordAuthenticationProvider,
-    M = PathPatternRequestMatcher,
     H = DefaultSuccessHandler,
     F = DefaultFailureHandler,
     RemSer = NullRememberMeService<<P as UsernamePasswordAuthenticationProvider>::Authentication>,
 > {
     provider: P,
-    request_matcher: M,
     username_field: Arc<str>,
     password_field: Arc<str>,
     remember_field: Arc<str>,
@@ -79,13 +54,12 @@ pub struct FormLoginLayer<
     remember_service: RemSer,
 }
 
-impl<P: UsernamePasswordAuthenticationProvider + Clone, M: Clone, H: Clone, F: Clone, RemSer: Clone>
-    Clone for FormLoginLayer<P, M, H, F, RemSer>
+impl<P: UsernamePasswordAuthenticationProvider + Clone, H: Clone, F: Clone, RemSer: Clone> Clone
+    for FormLoginService<P, H, F, RemSer>
 {
     fn clone(&self) -> Self {
         Self {
             provider: self.provider.clone(),
-            request_matcher: self.request_matcher.clone(),
             username_field: self.username_field.clone(),
             password_field: self.password_field.clone(),
             remember_field: self.remember_field.clone(),
@@ -97,13 +71,10 @@ impl<P: UsernamePasswordAuthenticationProvider + Clone, M: Clone, H: Clone, F: C
     }
 }
 
-impl<P: UsernamePasswordAuthenticationProvider> FormLoginLayer<P> {
+impl<P: UsernamePasswordAuthenticationProvider> FormLoginService<P> {
     pub fn new(provider: P) -> Self {
         Self {
             provider,
-            request_matcher: PathPatternRequestMatcher::new("/login")
-                .expect("the default login path is valid")
-                .with_method(Method::POST),
             username_field: "username".into(),
             password_field: "password".into(),
             remember_field: "rememberme".into(),
@@ -115,35 +86,16 @@ impl<P: UsernamePasswordAuthenticationProvider> FormLoginLayer<P> {
     }
 }
 
-impl<P: UsernamePasswordAuthenticationProvider, M, H, F, RemSer>
-    FormLoginLayer<P, M, H, F, RemSer>
-{
-    /// Select which requests this layer processes. Nonmatching bodies are untouched.
-    pub fn request_matcher<N: RequestMatcher>(
-        self,
-        matcher: N,
-    ) -> FormLoginLayer<P, N, H, F, RemSer> {
-        FormLoginLayer {
-            provider: self.provider,
-            request_matcher: matcher,
-            username_field: self.username_field,
-            password_field: self.password_field,
-            remember_field: self.remember_field,
-            body_limit: self.body_limit,
-            success: self.success,
-            failure: self.failure,
-            remember_service: self.remember_service,
-        }
-    }
-
+impl<P: UsernamePasswordAuthenticationProvider, H, F, RemSer> FormLoginService<P, H, F, RemSer> {
     /// Configure the service saved after successful authentication with remember-me selected.
+    ///
+    /// The service will be executed with authentication is success AND remember me parameter was ON.
     pub fn remember_service<N: RememberMeService>(
         self,
         service: N,
-    ) -> FormLoginLayer<P, M, H, F, N> {
-        FormLoginLayer {
+    ) -> FormLoginService<P, H, F, N> {
+        FormLoginService {
             provider: self.provider,
-            request_matcher: self.request_matcher,
             username_field: self.username_field,
             password_field: self.password_field,
             remember_field: self.remember_field,
@@ -154,16 +106,25 @@ impl<P: UsernamePasswordAuthenticationProvider, M, H, F, RemSer>
         }
     }
 
+    /// Set expected name of parameter that will contains username in form params.
+    ///
+    /// By default - `username`.
     pub fn username_parameter(mut self, name: impl Into<Arc<str>>) -> Self {
         self.username_field = name.into();
         self
     }
 
+    /// Set expected name of remember me checkbox parameter that will be sent from form params.
+    ///
+    /// By default - `rememberme`.
     pub fn remember_parameter(mut self, name: impl Into<Arc<str>>) -> Self {
         self.remember_field = name.into();
         self
     }
 
+    /// Set expected name of parameter that will contains password in form params.
+    ///
+    /// By default - `password`.
     pub fn password_parameter(mut self, name: impl Into<Arc<str>>) -> Self {
         self.password_field = name.into();
         self
@@ -174,15 +135,15 @@ impl<P: UsernamePasswordAuthenticationProvider, M, H, F, RemSer>
         self
     }
 
-    /// Handle successful login. The callback owns persistence and the response.
-    pub fn on_success<N>(self, handler: N) -> FormLoginLayer<P, M, N, F, RemSer>
+    /// Set success callback that executes when authentication is success.
+    /// By default - [`DefaultSuccessHandler`].
+    pub fn on_success<N>(self, handler: N) -> FormLoginService<P, N, F, RemSer>
     where
         P: UsernamePasswordAuthenticationProvider,
         N: SuccessHandler<P::Authentication>,
     {
-        FormLoginLayer {
+        FormLoginService {
             provider: self.provider,
-            request_matcher: self.request_matcher,
             username_field: self.username_field,
             password_field: self.password_field,
             remember_field: self.remember_field,
@@ -193,15 +154,15 @@ impl<P: UsernamePasswordAuthenticationProvider, M, H, F, RemSer>
         }
     }
 
-    /// Handle invalid submissions, invalid credentials, and backend errors.
-    pub fn on_failure<N>(self, handler: N) -> FormLoginLayer<P, M, H, N, RemSer>
+    /// Set failure callback that will be executed when authentication is failed by some reasons.
+    /// By default - [`DefaultFailureHandler`].
+    pub fn on_failure<N>(self, handler: N) -> FormLoginService<P, H, N, RemSer>
     where
         P: UsernamePasswordAuthenticationProvider,
         N: FailureHandler,
     {
-        FormLoginLayer {
+        FormLoginService {
             provider: self.provider,
-            request_matcher: self.request_matcher,
             username_field: self.username_field,
             password_field: self.password_field,
             remember_field: self.remember_field,
@@ -213,92 +174,36 @@ impl<P: UsernamePasswordAuthenticationProvider, M, H, F, RemSer>
     }
 }
 
-impl<
-    S,
-    P: UsernamePasswordAuthenticationProvider + Clone,
-    M: Clone,
-    H: Clone,
-    F: Clone,
-    RemSer: Clone,
-> Layer<S> for FormLoginLayer<P, M, H, F, RemSer>
-{
-    type Service = FormLoginService<S, P, M, H, F, RemSer>;
-    fn layer(&self, inner: S) -> Self::Service {
-        FormLoginService {
-            inner,
-            config: self.clone(),
-        }
-    }
-}
-
-/// Service produced by [`FormLoginLayer`].
-pub struct FormLoginService<
-    S,
-    P: UsernamePasswordAuthenticationProvider,
-    M = PathPatternRequestMatcher,
-    H = DefaultSuccessHandler,
-    F = DefaultFailureHandler,
-    RemSer = NullRememberMeService<<P as UsernamePasswordAuthenticationProvider>::Authentication>,
-> {
-    inner: S,
-    config: FormLoginLayer<P, M, H, F, RemSer>,
-}
-
-impl<
-    S: Clone,
-    P: UsernamePasswordAuthenticationProvider + Clone,
-    M: Clone,
-    H: Clone,
-    F: Clone,
-    RemSer: Clone,
-> Clone for FormLoginService<S, P, M, H, F, RemSer>
-{
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-            config: self.config.clone(),
-        }
-    }
-}
-
-impl<S, P, M, H, F, B, R, RemSer> Service<Request<B>> for FormLoginService<S, P, M, H, F, RemSer>
+impl<P, H, F, B, RemSer> Service<Request<B>> for FormLoginService<P, H, F, RemSer>
 where
-    S: Service<Request<B>, Response = Response<R>> + Clone + Send + 'static,
-    S::Future: Send + 'static,
-    S::Error: Send + 'static,
     P: UsernamePasswordAuthenticationProvider + Clone + Send + Sync + 'static,
     P::Authentication: Send + 'static,
     P::Error: Send + Sync + 'static,
-    M: RequestMatcher + Clone + 'static,
     H: SuccessHandler<P::Authentication> + Clone + 'static,
     F: FailureHandler + Clone + 'static,
     B: http_body::Body<Data = Bytes> + Send + 'static,
     B::Error: std::error::Error + Send + Sync + 'static,
-    R: From<Bytes> + 'static,
     RemSer: RememberMeService<Authentication = P::Authentication> + Clone + 'static,
     RemSer::Error: Send + Sync + 'static,
 {
-    type Response = Response<R>;
-    type Error = S::Error;
+    type Response = Response<Full<Bytes>>;
+    type Error = Infallible;
     type Future = BoxFuture<'static, Result<Self::Response, Self::Error>>;
 
-    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-        self.inner.poll_ready(cx)
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
     }
 
     fn call(&mut self, request: Request<B>) -> Self::Future {
         let (parts, body) = request.into_parts();
-        if !self.config.request_matcher.matches(&parts) {
-            return Box::pin(self.inner.call(Request::from_parts(parts, body)));
-        }
-        let provider = self.config.provider.clone();
-        let success = self.config.success.clone();
-        let failure = self.config.failure.clone();
-        let username_field = Arc::clone(&self.config.username_field);
-        let password_field = Arc::clone(&self.config.password_field);
-        let remember_field = Arc::clone(&self.config.remember_field);
-        let remember_service = self.config.remember_service.clone();
-        let body_limit = self.config.body_limit;
+        let provider = self.provider.clone();
+        let success = self.success.clone();
+        let failure = self.failure.clone();
+        let username_field = Arc::clone(&self.username_field);
+        let password_field = Arc::clone(&self.password_field);
+        let remember_field = Arc::clone(&self.remember_field);
+        let remember_service = self.remember_service.clone();
+        let body_limit = self.body_limit;
         Box::pin(async move {
             let result = async {
                 let content_type = parts
@@ -381,12 +286,12 @@ where
                     failure.on_failure(parts, error).await
                 }
             };
-            Ok(response.map(R::from))
+            Ok(response.map(Full::new))
         })
     }
 }
 
-pub(super) fn response(status: StatusCode) -> SecurityResponse {
+pub(super) fn response(status: StatusCode) -> Response<Bytes> {
     let mut response = Response::new(Bytes::new());
     *response.status_mut() = status;
     response
@@ -472,19 +377,14 @@ mod remember_service_tests {
             ),
         ] {
             let counter = Arc::new(AtomicUsize::new(0));
-            let layer = FormLoginLayer::new(Provider).remember_service(Remember {
+            let service = FormLoginService::new(Provider).remember_service(Remember {
                 calls: counter.clone(),
                 fail,
             });
-            let service = layer
-                .clone()
-                .layer(tower::service_fn(|_: Request<Full<Bytes>>| async {
-                    Ok::<_, Infallible>(Response::new(Bytes::new()))
-                }));
             let response = service
                 .oneshot(
                     Request::builder()
-                        .method(Method::POST)
+                        .method(http::Method::POST)
                         .uri("/login")
                         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                         .body(Full::new(Bytes::from_static(body.as_bytes())))

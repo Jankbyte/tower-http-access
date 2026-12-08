@@ -1,24 +1,21 @@
 [package]
-name = "tower-http-access-form-login"
+name = "tower-form-login"
 version = "0.0.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Form login middleware for Tower HTTP Access"
+description = "Framework-independent form login endpoint service for Tower"
 readme = "README.md"
-keywords = ["authentication", "form", "middleware", "tower"]
+keywords = ["authentication", "form", "login", "tower"]
 categories = ["authentication", "web-programming::http-server"]
 
 [dependencies]
-http-request-matcher.workspace = true
 user-password-auth.workspace = true
-tower-http-access-core = { workspace = true, default-features = false }
 bytes.workspace = true
 http.workspace = true
 http-body.workspace = true
 http-body-util.workspace = true
-tower-layer.workspace = true
 tower-service.workspace = true
 futures-util = { workspace = true, features = ["alloc"] }
 serde_urlencoded = "0.7"
@@ -26,8 +23,9 @@ thiserror.workspace = true
 tracing = { workspace = true, optional = true }
 
 [features]
-tracing = ["dep:tracing", "tower-http-access-core/tracing"]
+tracing = ["dep:tracing"]
 
 [dev-dependencies]
+axum.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true, features = ["util"] }

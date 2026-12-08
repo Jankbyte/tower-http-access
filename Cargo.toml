@@ -7,7 +7,7 @@ members = [
     "crates/tower-http-access-core",
     "crates/tower-http-access-basic",
     "crates/tower-http-access-session",
-    "crates/tower-http-access-form-login",
+    "crates/tower-form-login",
     "examples/axum-basic-auth-crud",
     "examples/axum-server-usage",
     "examples/axum-session-ssr",
@@ -32,7 +32,7 @@ http-request-matcher = { version = "0.0.2", path = "crates/http-request-matcher"
 tower-http-access-core = { version = "0.0.1", path = "crates/tower-http-access-core" }
 tower-http-access-authorizers = { version = "0.0.2", path = "crates/tower-http-access-authorizers" }
 tower-http-access-basic = { version = "0.0.1", path = "crates/tower-http-access-basic" }
-tower-http-access-form-login = { version = "0.0.1", path = "crates/tower-http-access-form-login" }
+tower-form-login = { version = "0.0.1", path = "crates/tower-form-login" }
 tower-http-access-session = { version = "0.0.1", path = "crates/tower-http-access-session" }
 user-password-auth = { version = "0.0.3", path = "crates/user-password-auth" }
 
