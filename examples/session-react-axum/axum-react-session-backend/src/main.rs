@@ -20,8 +20,7 @@ use tower_http_access_authorizers::{
 use tower_http_access_basic::BasicRequestAuthenticator;
 use tower_http_access_core::security_layer::SecurityLayer;
 use tower_http_access_session::{
-    BrowserRequestMatcher,
-    tower_sessions::{SessionRequestAuthenticator, SessionStoredIdentity},
+    BrowserRequestMatcher, SessionRequestAuthenticator, SessionStoredIdentity,
 };
 use tower_request_chain::RequestChainLayer;
 use user_password_auth::user_detail::{Authority, UserDetail};

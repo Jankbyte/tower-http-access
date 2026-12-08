@@ -1,7 +1,7 @@
 use axum::response::IntoResponse;
 use std::error::Error as StdError;
 use tower::{ServiceBuilder, layer::util::Stack};
-use tower_http_access_session::{csrf::CsrfLayer, tower_sessions::csrf::CookieCsrfTokenRepository};
+use tower_http_access_session::csrf::{CookieCsrfTokenRepository, CsrfLayer};
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
 
 pub(crate) const SESSION_COOKIE: &str = "BROWSERSESSION";

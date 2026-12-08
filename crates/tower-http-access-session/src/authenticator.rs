@@ -30,7 +30,7 @@ type SessionIdExtractor<Id> = dyn Fn(Session) -> BoxFuture<'static, Result<Optio
 ///
 /// Return `None` for deleted or disabled users. Backend failures must return an error.
 /// To use a complete identity already stored in the session without another lookup,
-/// use [`SessionStoredIdentity`](crate::tower_sessions::SessionStoredIdentity).
+/// use [`SessionStoredIdentity`](crate::SessionStoredIdentity).
 pub trait SessionIdentityProvider: Send + Sync {
     type Id;
     type Identity;
@@ -146,7 +146,7 @@ where
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "authenticator_tests.rs"]
 mod tests;
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::*;
+use crate::SessionStoredIdentity;
 use crate::entry_point::RedirectAuthenticationEntryPoint;
-use crate::tower_sessions::SessionStoredIdentity;
 use ::tower_sessions::{MemoryStore, SessionManagerLayer};
 use axum::{
     Router,

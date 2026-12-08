@@ -7,7 +7,7 @@ use tower_http_access_core::SecurityResponse;
 
 /// Rotates the session ID and stores a value before invoking another success handler.
 ///
-/// The default key is `user_id`, matching [`crate::tower_sessions::SessionRequestAuthenticator`].
+/// The default key is `user_id`, matching [`crate::SessionRequestAuthenticator`].
 /// Use the mapper to store a user identifier or a complete serializable identity.
 /// Use [`Self::identity`] to store a clone of the authenticated entity itself.
 /// Session middleware must run before form login. Missing sessions and session
@@ -16,7 +16,7 @@ use tower_http_access_core::SecurityResponse;
 ///
 /// ```
 /// struct User { username: String }
-/// use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
+/// use tower_http_access_session::SessionSetSuccessHandler;
 /// use tower_form_login::RedirectFormLoginHandler;
 ///
 /// let handler = SessionSetSuccessHandler::new(
@@ -40,7 +40,7 @@ impl<H> SessionSetSuccessHandler<(), H> {
     ///
     /// ```
     /// use tower_form_login::DefaultSuccessHandler;
-    /// use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
+    /// use tower_http_access_session::SessionSetSuccessHandler;
     ///
     /// let handler = SessionSetSuccessHandler::identity::<String>(DefaultSuccessHandler)
     ///     .with_session_key("principal");

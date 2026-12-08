@@ -348,5 +348,5 @@ impl CsrfTokenRepository for CookieCsrfTokenRepository {
 }
 
 #[cfg(test)]
-#[path = "csrf_tests.rs"]
+#[path = "repositories_tests.rs"]
 mod tests;

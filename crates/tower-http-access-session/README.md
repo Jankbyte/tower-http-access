@@ -2,9 +2,9 @@
 
 Session authentication for Tower HTTP Access using `tower-sessions`.
 
-The `tower_sessions` feature is enabled by default and exposes the integration in
-`tower_http_access_session::tower_sessions`. Disable default features to omit this
-backend. `SessionSetSuccessHandler` requires both `tower_sessions` and `form_login`.
+Session authentication types are available at the crate root. `tower-sessions` is a
+required dependency; `SessionSetSuccessHandler` requires the `form_login` feature.
+Built-in CSRF repositories are available in the `csrf` module with the `csrf` feature.
 The `browser_matcher` and `session_matcher` features expose backend-independent
 request matchers at the crate root.
 
@@ -43,7 +43,6 @@ futures-util = "0.3"
 ```
 
 ```rust,no_run
-# #[cfg(feature = "tower_sessions")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use std::{convert::Infallible, sync::Arc};
 use axum::{Router, routing::get};
@@ -52,7 +51,7 @@ use tower_http_access_core::security_layer::SecurityLayer;
 use tower_http_access_core::authentication::Authenticated;
 use tower_http_access_session::entry_point::RedirectAuthenticationEntryPoint;
 use tower_http_access_core::authorization::AuthenticatedAuthorizationProvider;
-use tower_http_access_session::tower_sessions::{SessionIdentityProvider, SessionRequestAuthenticator};
+use tower_http_access_session::{SessionIdentityProvider, SessionRequestAuthenticator};
 use tower_sessions::{MemoryStore, SessionManagerLayer};
 
 struct Users;
@@ -81,8 +80,6 @@ let app: Router = Router::new()
     .layer(SessionManagerLayer::new(MemoryStore::default()));
 # Ok::<(), Box<dyn std::error::Error>>(())
 # }
-# #[cfg(not(feature = "tower_sessions"))]
-# fn main() {}
 ```
 
 In your public login handler, verify credentials first, then call
@@ -95,9 +92,8 @@ to implement `DeserializeOwned`. To use a custom session schema or construct an
 identifier that does not implement deserialization, supply an async extractor:
 
 ```rust
-# #[cfg(feature = "tower_sessions")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use tower_http_access_session::tower_sessions::{SessionIdentityProvider, SessionRequestAuthenticator};
+use tower_http_access_session::{SessionIdentityProvider, SessionRequestAuthenticator};
 
 fn custom_authenticator<P>(provider: P) -> SessionRequestAuthenticator<P>
 where
@@ -109,8 +105,6 @@ where
 }
 # Ok(())
 # }
-# #[cfg(not(feature = "tower_sessions"))]
-# fn main() {}
 ```
 
 The extractor receives an owned, cloned `Session` handle and returns
@@ -125,16 +119,15 @@ Authorization decides whether anonymous access is permitted.
 
 ## Store the identity in the session
 
-Use `tower_sessions::SessionStoredIdentity<T>` when the session already contains the complete
+Use `SessionStoredIdentity<T>` when the session already contains the complete
 identity needed for authorization. It implements `SessionIdentityProvider` with
 both `Id` and `Identity` set to `T`, returning the extracted value unchanged.
 `tower-sessions` still loads the session from its configured backend; this provider
 performs no additional user database lookup.
 
 ```rust,no_run
-# #[cfg(feature = "tower_sessions")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use tower_http_access_session::tower_sessions::{SessionRequestAuthenticator, SessionStoredIdentity};
+use tower_http_access_session::{SessionRequestAuthenticator, SessionStoredIdentity};
 use tower_sessions::Session;
 
 // A simple identity consisting of the username and role names.
@@ -155,8 +148,6 @@ async fn establish_session(
 }
 # Ok(())
 # }
-# #[cfg(not(feature = "tower_sessions"))]
-# fn main() {}
 ```
 
 The default extractor requires `T: DeserializeOwned`; inserting the identity
@@ -232,10 +223,10 @@ and failure handlers. Enable this crate's `form_login` feature to use
 `SessionSetSuccessHandler` with that service:
 
 ```rust
-# #[cfg(all(feature = "tower_sessions", feature = "form_login"))]
+# #[cfg(feature = "form_login")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use tower_form_login::RedirectFormLoginHandler;
-use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
+use tower_http_access_session::SessionSetSuccessHandler;
 
 let handler = SessionSetSuccessHandler::new(
     |user: &String| user.clone(),
@@ -244,7 +235,7 @@ let handler = SessionSetSuccessHandler::new(
 // FormLoginService::new(provider).on_success(handler)
 # Ok(())
 # }
-# #[cfg(not(all(feature = "tower_sessions", feature = "form_login")))]
+# #[cfg(not(feature = "form_login"))]
 # fn main() {}
 ```
 
@@ -261,8 +252,7 @@ back from the session.
 ## CSRF protection
 
 Enable `csrf` to use `csrf::{CsrfLayer, CsrfTokenRepository, CsrfToken}`.
-With `tower_sessions` also enabled, built-in repositories are available in
-`tower_sessions::csrf`. Implement `CsrfTokenRepository` for other storage backends;
+Built-in repositories are available in `csrf`. Implement `CsrfTokenRepository` for other storage backends;
 the layer stores repositories directly and clones them per service/request. Pass
 `Arc<R>` for shared or non-Clone repositories.
 
@@ -327,9 +317,9 @@ the stored token on login/logout as part of the application's session lifecycle.
 
 ### Choosing a CSRF repository
 
-Both implementations are available with `csrf` and `tower_sessions` and generate
+Both implementations are available with `csrf` and generate
 32 random bytes using the operating system's secure random source. Their types
-are in `tower_http_access_session::tower_sessions::csrf`.
+are in `tower_http_access_session::csrf`.
 
 | Repository | Expected-token storage | Typical use | Token delivery |
 | --- | --- | --- | --- |
@@ -386,11 +376,11 @@ the session unless explicitly removed. Shared session storage supports multiple
 application instances without sticky routing.
 
 ```rust
-# #[cfg(all(feature = "csrf", feature = "tower_sessions"))]
+# #[cfg(feature = "csrf")]
 # fn main() {
 use axum::Router;
 use tower_http_access_session::csrf::CsrfLayer;
-use tower_http_access_session::tower_sessions::csrf::HttpSessionCsrfTokenRepository;
+use tower_http_access_session::csrf::HttpSessionCsrfTokenRepository;
 use tower_sessions::{MemoryStore, SessionManagerLayer};
 
 let csrf = CsrfLayer::new(HttpSessionCsrfTokenRepository::new());
@@ -399,7 +389,7 @@ let app: Router = Router::new()
     .layer(csrf)
     .layer(SessionManagerLayer::new(MemoryStore::default()));
 # }
-# #[cfg(not(all(feature = "csrf", feature = "tower_sessions")))]
+# #[cfg(not(feature = "csrf"))]
 # fn main() {}
 ```
 
@@ -414,12 +404,12 @@ cookie value into compressed HTML. The repository defaults to HttpOnly=true
 unless explicitly configured otherwise.
 
 ```rust
-# #[cfg(all(feature = "csrf", feature = "tower_sessions"))]
+# #[cfg(feature = "csrf")]
 # fn main() {
 use axum::Router;
 use tower_cookies::CookieManagerLayer;
 use tower_http_access_session::csrf::CsrfLayer;
-use tower_http_access_session::tower_sessions::csrf::CookieCsrfTokenRepository;
+use tower_http_access_session::csrf::CookieCsrfTokenRepository;
 
 let repository = CookieCsrfTokenRepository::new().with_http_only(false);
 let csrf = CsrfLayer::new(repository).mask_tokens(false);
@@ -428,7 +418,7 @@ let app: Router = Router::new()
     .layer(csrf)
     .layer(CookieManagerLayer::new());
 # }
-# #[cfg(not(all(feature = "csrf", feature = "tower_sessions")))]
+# #[cfg(not(feature = "csrf"))]
 # fn main() {}
 ```
 
@@ -444,9 +434,9 @@ browser protection; only do so when sibling subdomains are trusted. For local HT
 explicitly choose a name without a secure prefix before disabling Secure:
 
 ```rust
-# #[cfg(all(feature = "csrf", feature = "tower_sessions"))]
+# #[cfg(feature = "csrf")]
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-use tower_http_access_session::tower_sessions::csrf::CookieCsrfTokenRepository;
+use tower_http_access_session::csrf::CookieCsrfTokenRepository;
 
 let repository = CookieCsrfTokenRepository::new()
     .with_cookie_name("XSRF-TOKEN")?
@@ -454,7 +444,7 @@ let repository = CookieCsrfTokenRepository::new()
     .with_http_only(false);
 # Ok(())
 # }
-# #[cfg(not(all(feature = "csrf", feature = "tower_sessions")))]
+# #[cfg(not(feature = "csrf"))]
 # fn main() {}
 ```
 

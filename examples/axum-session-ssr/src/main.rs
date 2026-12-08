@@ -16,11 +16,9 @@ use tower::ServiceBuilder;
 use tower_http_access_authorizers::request::RequestAuthorizationProvider;
 use tower_http_access_core::{authorization::AuthorizationProvider, security_layer::SecurityLayer};
 use tower_http_access_session::{
-    csrf::CsrfLayer,
+    SessionRequestAuthenticator, SessionStoredIdentity,
+    csrf::{CsrfLayer, HttpSessionCsrfTokenRepository},
     entry_point::RedirectAuthenticationEntryPoint,
-    tower_sessions::{
-        SessionRequestAuthenticator, SessionStoredIdentity, csrf::HttpSessionCsrfTokenRepository,
-    },
 };
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
 use user_password_auth::user_detail::UserDetail;

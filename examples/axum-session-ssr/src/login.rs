@@ -10,8 +10,8 @@ use axum::{
 };
 use tower_form_login::{FormLoginService, RedirectFormLoginHandler};
 use tower_http_access_core::authentication::Authenticated;
+use tower_http_access_session::SessionSetSuccessHandler;
 use tower_http_access_session::csrf::CsrfToken;
-use tower_http_access_session::tower_sessions::SessionSetSuccessHandler;
 use tower_sessions::Session;
 use user_password_auth::{UsernamePasswordAuthenticationProvider, user_detail::UserDetail};
 
