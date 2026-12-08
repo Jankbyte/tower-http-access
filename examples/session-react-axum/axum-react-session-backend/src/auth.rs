@@ -52,7 +52,7 @@ where
     FormLoginService::new(provider)
         .remember_parameter("remember_me")
         .on_success(
-            SessionSetSuccessHandler::new(|user: &UserDetail| user.clone(), DefaultSuccessHandler)
+            SessionSetSuccessHandler::identity::<UserDetail>(DefaultSuccessHandler)
                 .with_session_key(session_auth_key),
         )
         .on_failure(DefaultFailureHandler)

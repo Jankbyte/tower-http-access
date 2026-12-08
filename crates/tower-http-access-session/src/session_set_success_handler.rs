@@ -63,6 +63,8 @@ impl<F, H> SessionSetSuccessHandler<F, H> {
     }
 
     /// Configure the key also used by the session authenticator.
+    ///
+    /// Default value of key is *user_id*.
     pub fn with_session_key(mut self, key: impl Into<String>) -> Self {
         self.session_key = key.into();
         self

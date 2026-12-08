@@ -123,7 +123,7 @@ impl<E> CsrfFailureHandler<E> for DefaultCsrfFailureHandler {
     }
 }
 
-/// Requires validation for all methods except GET, HEAD, OPTIONS, and TRACE.
+/// The implementation of [`RequestMatcher`] for validate all methods except GET, HEAD, OPTIONS, and TRACE.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UnsafeCsrfMethods;
 
@@ -209,6 +209,9 @@ impl<R, M, H> CsrfLayer<R, M, H> {
         }
     }
 
+    /// Set custom failure handler.
+    ///
+    /// By default - [`DefaultCsrfFailureHandler`].
     pub fn failure_handler<N>(self, handler: N) -> CsrfLayer<R, M, N> {
         CsrfLayer {
             repository: self.repository,
