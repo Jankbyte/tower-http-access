@@ -61,9 +61,11 @@ async fn create_app() -> Result<Router, Box<dyn StdError + Send + Sync>> {
     let provider = create_up_provider(concurrency, users).await;
     let login_router = login::router(provider)?;
 
+    let csrf_layer = CsrfLayer::new(Arc::new(HttpSessionCsrfTokenRepository::new()));
+
     let browser_security_stack = ServiceBuilder::new()
         .layer(session_layer)
-        .layer(CsrfLayer::new(HttpSessionCsrfTokenRepository::new()))
+        .layer(csrf_layer)
         .layer(security_layer);
 
     let app = Router::new()
