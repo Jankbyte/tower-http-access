@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 documentation = "https://docs.rs/tower-http-access-core"
 readme = "README.md"
-keywords = ["axum", "authentication", "authorization", "middleware", "tower"]
+keywords = ["axum", "authentication", "authorization", "middleware", "tower", "hyper"]
 categories = ["authentication", "web-programming::http-server"]
 
 [dependencies]

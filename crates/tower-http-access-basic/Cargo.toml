@@ -8,7 +8,7 @@ repository.workspace = true
 description = "HTTP Basic authentication for Tower HTTP Access"
 documentation = "https://docs.rs/tower-http-access-basic"
 readme = "README.md"
-keywords = ["authentication", "basic", "middleware", "tower"]
+keywords = ["authentication", "basic", "middleware", "tower", "axum"]
 categories = ["authentication", "web-programming::http-server"]
 
 [dependencies]

@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 description = "Session authentication for Tower HTTP Access using tower-sessions"
 readme = "README.md"
-keywords = ["authentication", "session", "middleware", "tower"]
+keywords = ["authentication", "session", "middleware", "tower", "axum"]
 categories = ["authentication", "web-programming::http-server"]
 
 [dependencies]

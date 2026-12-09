@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 description = "Collection of common authorizers"
+keywords = ["authorization", "rbac", "middleware", "tower", "axum", "hyper"]
+categories = ["authorization", "web-programming::http-server"]
 
 [dependencies]
 tower-http-access-core = { workspace = true, default-features = false, features = ["authorizers"] }

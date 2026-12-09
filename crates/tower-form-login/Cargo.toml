@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 description = "Framework-independent form login endpoint service for Tower"
 readme = "README.md"
-keywords = ["authentication", "form", "login", "tower"]
+keywords = ["authentication", "form", "login", "tower", "axum"]
 categories = ["authentication", "web-programming::http-server"]
 
 [dependencies]
