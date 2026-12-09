@@ -29,7 +29,7 @@ tower-request-chain = { version = "0.0.1", path = "crates/tower-request-chain" }
 include_dir = "0.7"
 mime_guess = "2"
 http-request-matcher = { version = "0.0.2", path = "crates/http-request-matcher" }
-tower-http-access-core = { version = "0.0.1", path = "crates/tower-http-access-core" }
+tower-http-access-core = { version = "0.0.2", path = "crates/tower-http-access-core" }
 tower-http-access-authorizers = { version = "0.0.2", path = "crates/tower-http-access-authorizers" }
 tower-http-access-basic = { version = "0.0.2", path = "crates/tower-http-access-basic" }
 tower-form-login = { version = "0.0.1", path = "crates/tower-form-login" }
