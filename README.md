@@ -60,4 +60,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 }
 ```
 
+Don't forget about dependencies:
+
+```toml
+[dependencies]
+tokio = { version = "1.54", features = ["full"] }
+tower-http-access-core = { version = "0.1", features = ["authorizers", "axum"] }
+user-password-auth = { version = "0.1", features = ["tracing"] }
+tower-http-access-basic = { version = "0.1", features = ["tracing"] }
+tower-http-access-authorizers = { version = "0.1", features = ["req-auth-provider"] }
+axum = "0.8"
+```
+
 The full example available [here](examples/hello-world).
