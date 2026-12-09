@@ -18,23 +18,23 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.0.2"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/Jankbyte/tower-http-access"
 
 [workspace.dependencies]
-tower-request-chain = { version = "0.0.1", path = "crates/tower-request-chain" }
+tower-request-chain = { version = "0.1.0", path = "crates/tower-request-chain" }
 include_dir = "0.7"
 mime_guess = "2"
-http-request-matcher = { version = "0.0.2", path = "crates/http-request-matcher" }
-tower-http-access-core = { version = "0.0.2", path = "crates/tower-http-access-core" }
-tower-http-access-authorizers = { version = "0.0.3", path = "crates/tower-http-access-authorizers" }
-tower-http-access-basic = { version = "0.0.2", path = "crates/tower-http-access-basic" }
-tower-form-login = { version = "0.0.1", path = "crates/tower-form-login" }
-tower-http-access-session = { version = "0.0.1", path = "crates/tower-http-access-session" }
-user-password-auth = { version = "0.0.3", path = "crates/user-password-auth" }
+http-request-matcher = { version = "0.1.0", path = "crates/http-request-matcher" }
+tower-http-access-core = { version = "0.1.0", path = "crates/tower-http-access-core" }
+tower-http-access-authorizers = { version = "0.1.0", path = "crates/tower-http-access-authorizers" }
+tower-http-access-basic = { version = "0.1.0", path = "crates/tower-http-access-basic" }
+tower-form-login = { version = "0.1.0", path = "crates/tower-form-login" }
+tower-http-access-session = { version = "0.1.0", path = "crates/tower-http-access-session" }
+user-password-auth = { version = "0.1.0", path = "crates/user-password-auth" }
 
 tonic = "0.14"
 criterion = "0.7"
@@ -44,19 +44,19 @@ http-body = "1"
 http-body-util = "0.1"
 futures-util = { version = "0.3", default-features = false }
 matchit = "0.8.4"
-mime = "0.3.17"
+mime = "0.3"
 argon2 = "0.6.0"
 axum = "0.8.9"
-axum-server = "0.9.2"
+axum-server = "0.9"
 base64 = "0.23.1"
-http = "1.5.0"
-password-hash = "0.6.1"
-thiserror = "2.0.21"
+http = "1"
+password-hash = "0.6"
+thiserror = "2"
 tokio = "1"
-tower = "0.5.3"
-tower-layer = "0.3.3"
-tower-service = "0.3.3"
-tracing = "0.1.44"
-tracing-subscriber = "0.3.23"
-serde = "1.0.229"
+tower = "0.5"
+tower-layer = "0.3"
+tower-service = "0.3"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+serde = "1.0"
 tower-http = "0.6"

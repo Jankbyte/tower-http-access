@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "axum-basic-auth-crud"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "axum-react-session-backend"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "axum-server-usage"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "axum-session-ssr"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -631,7 +631,7 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "hello-world"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "axum",
  "tokio",
@@ -682,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "http-request-matcher"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "http",
  "matchit",
@@ -1485,7 +1485,7 @@ dependencies = [
 
 [[package]]
 name = "tower-form-login"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "tower-http-access-authorizers"
-version = "0.0.3"
+version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "tower-http-access-basic"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -1559,7 +1559,7 @@ dependencies = [
 
 [[package]]
 name = "tower-http-access-core"
-version = "0.0.2"
+version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1578,7 +1578,7 @@ dependencies = [
 
 [[package]]
 name = "tower-http-access-session"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1613,7 +1613,7 @@ checksum = "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
 
 [[package]]
 name = "tower-request-chain"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1763,7 +1763,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "user-password-auth"
-version = "0.0.3"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "futures-util",
