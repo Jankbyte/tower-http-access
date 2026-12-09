@@ -1,5 +1,11 @@
 <div align="center">
-  <h3>🦀 Tower HTTP Access</h3>
+  <picture>
+    <img src="assets/logo.svg" alt="Tower HTTP access" width="500">
+  </picture>
+</div>
+
+<div align="center">
+  <h3>Authentication & authorization middleware</h3>
 </div>
 
 Composable HTTP authentication and authorization middleware for Tower + Hyper.
