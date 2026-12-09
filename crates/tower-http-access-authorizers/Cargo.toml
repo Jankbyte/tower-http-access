@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 description = "Collection of common authorizers"
-keywords = ["authorization", "rbac", "middleware", "tower", "axum", "hyper"]
+keywords = ["authorization", "rbac", "middleware", "tower", "axum"]
 categories = ["authorization", "web-programming::http-server"]
 
 [dependencies]
