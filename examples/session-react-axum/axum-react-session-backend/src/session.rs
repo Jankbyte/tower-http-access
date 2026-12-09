@@ -1,5 +1,5 @@
 use axum::response::IntoResponse;
-use std::error::Error as StdError;
+use std::{error::Error as StdError, sync::Arc};
 use tower::{ServiceBuilder, layer::util::Stack};
 use tower_http_access_session::csrf::{CookieCsrfTokenRepository, CsrfLayer};
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer, cookie::time::Duration};
@@ -13,7 +13,7 @@ type InitializeSessionFn =
 type InitializeSessionLayer =
     axum::middleware::FromFnLayer<InitializeSessionFn, (), (axum::extract::Request,)>;
 pub(crate) type SessionLayer = Stack<
-    CsrfLayer<CookieCsrfTokenRepository>,
+    CsrfLayer<Arc<CookieCsrfTokenRepository>>,
     Stack<
         InitializeSessionLayer,
         Stack<SessionManagerLayer<MemoryStore>, tower::layer::util::Identity>,
@@ -59,6 +59,6 @@ pub(crate) fn create_session_layer() -> Result<SessionLayer, Box<dyn StdError + 
         .layer(axum::middleware::from_fn(
             initialize_session as InitializeSessionFn,
         ))
-        .layer(CsrfLayer::new(csrf_repository).mask_tokens(false))
+        .layer(CsrfLayer::new(Arc::new(csrf_repository)).mask_tokens(false))
         .into_inner())
 }
