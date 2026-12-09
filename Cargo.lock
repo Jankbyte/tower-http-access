@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "tower-http-access-basic"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "argon2",
  "axum",
