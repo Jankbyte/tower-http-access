@@ -281,6 +281,7 @@ pub trait RequestAuthenticatorExt: RequestAuthenticator + Sized {
 impl<T: RequestAuthenticator> RequestAuthenticatorExt for T {}
 
 /// Adapter for converting [`AuthenticationAttempt`] to another type.
+#[derive(Clone)]
 pub struct MapAuthentication<T, F> {
     inner: T,
     mapper: F,
